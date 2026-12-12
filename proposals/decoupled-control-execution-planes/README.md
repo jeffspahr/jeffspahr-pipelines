@@ -27,7 +27,7 @@ These are problems with the **ownership and lifecycle boundary**, not simply the
 - **Rebuild:** mark target A draining; stop new placements; finish or explicitly handle in-flight work; replace A; register replacement; no tenant/history/schedule migration.
 - **Expand:** register target D and place new eligible runs there without remapping tenants.
 - **Regional disruption:** unaffected targets continue; control-plane history remains accessible, with honest stale/unavailable execution status for the affected region.
-- **Control-plane disruption:** already-submitted workflows can keep running locally; agents/observers eventually replay and reconcile without duplicating executions.
+- **Control-plane disruption:** running containers may continue computing. Drivers need central task metadata to start subsequent tasks, and launchers can fail to record completion after user code has produced side effects. Observers reconcile available evidence on reconnect. Disconnected workflow progression is out of scope through Phase 3.
 - **Scale in:** block new placements, track active executions and execution-scoped cleanup, and remove only after the target is demonstrably safe to retire.
 
 ## Goals
@@ -145,7 +145,12 @@ The practical source-code seam is the API server's `ResourceManager` and its **t
 
 ### Durable submission
 
-Today ad hoc Run creation can create a Workflow **before** inserting the Run row. A timeout after Kubernetes accepted the Workflow can orphan a workload. Introduce a durable submission record/intent before external creation, assign deterministic operation/execution identity, reconcile ambiguous creates using expected UID and labels, and update the run status when admission/submission is confirmed. Never manufacture a second run on retry.
+Today ad hoc Run creation can create a Workflow **before** inserting the Run row. A timeout after Kubernetes accepted the Workflow can orphan a workload. Handle retries at two boundaries.
+
+- **Client to API.** Accept an optional caller-generated request ID on ad hoc `CreateRun` calls. Atomically reserve the ID within the authenticated tenant and caller scope alongside the Run and submission intent. Concurrent or repeated requests with the same inputs return the original Run after authorization. Reject reuse with different inputs, including a different requested target. Compare caller inputs before placement so policy changes cannot move a replay. Retain the mapping for the Run lifetime and a documented retry window after deletion. During that window a deleted Run returns a deletion outcome. After expiry a replay may create new work. Clients omitting the ID retain existing behavior.
+- **API to target.** Persist the selected target, execution ID and deterministic resource name before dispatch. If the create response is lost, the server may never have received a Workflow UID. Verify ownership against the recorded intent using trusted target evidence before binding the UID. Reject conflicting identities. Retry creation only when the original attempt is known to have had no effect and cannot still commit.
+
+A Workflow can finish and expire under Argo TTL while the observer is disconnected. Preserve evidence of acceptance and terminal outcome until the control plane durably acknowledges it. For example, install a finalizer at creation or retain a durable target receipt. Reject incompatible cleanup policies before dispatch. If evidence is lost, report an unknown outcome, block automatic resubmission and require reconciliation before retirement. A missing Workflow alone cannot prove that it never ran.
 
 ### Observation and fencing
 
@@ -220,9 +225,11 @@ Phases are **capability gates**, not a single giant release. Each may be subdivi
 - Introduce semantic execution interface around ResourceManager with the existing local Kubernetes adapter.
 - Add detailed operation/freshness metrics and target-qualified log/audit metadata.
 
-**Exit:** unchanged existing single-cluster operation plus safe recovery under ambiguous create, delete outage and process restarts. No multi-target exposure required.
+**Exit:** unchanged existing single-cluster operation plus safe recovery under ambiguous create, delete outage and process restarts. A lost API response followed by a keyed retry resolves to the same Run. An unresolved submission stays visible without launching a duplicate. No multi-target exposure required.
 
 ### Phase 3 — Multi-target observation, identity and first remote run (explicit target)
+
+**Entry:** A follow-up design review must approve the remote trust model, runtime connectivity requirements, execution evidence retention and rollback safeguards before enabling remote placement.
 
 - Static registry for a small number of known targets with unique IDs, scoped Kubernetes credentials, endpoints, namespace mappings and health.
 - Per-target execution service bundles and informer/queue contexts; authenticate report origin and fence reconciliation by target/UID/generation.
@@ -266,7 +273,8 @@ Phases are **capability gates**, not a single giant release. Each may be subdivi
 - Existing SDK clients may omit target; new clients can specify it. Preserve protobuf field numbers and HTTP body mappings.
 - Feature flags and capability checks gate remote functionality. A disabled remote feature returns an explicit unsupported response rather than partial behavior.
 - Ensure status/report and cache SQL indexes account for target IDs without violating existing single-target scans/filters.
-- Deploy adapter/informer capabilities before allowing selection. Retain old runtime endpoints while cutover proceeds.
+- Before the first remote placement, drain incompatible writers and enforce a minimum target-aware version for API servers, controllers, observers and garbage collectors. Fence older processes from write access through deployment and credential controls. Older binaries cannot be expected to check a new database flag.
+- To roll back, stop new remote placements and keep compatible writers serving existing bindings and cleanup obligations. Block downgrade below the minimum version while any remote records, including historical Runs or tombstones, remain accessible to legacy writers. Disabling selection alone leaves legacy namespace/name lookups unsafe. Retain old runtime endpoints during cutover.
 - Preserve open runs and recurring schedules across roll-forward/rollback where migration format permits; run explicit compatibility tests against mixed component versions.
 - Do not require operator adoption of external identity providers, object stores or multiple regions for existing installs.
 
@@ -274,6 +282,9 @@ Phases are **capability gates**, not a single giant release. Each may be subdivi
 
 - **Unit/contract:** submission idempotency; immutable target; target-qualified lookup; authorization; state/generation monotonicity; capability gates and drain transitions.
 - **Fault injection:** timeout after Kubernetes accepted create; repeated create; unavailable target on delete/cancel; agent/observer disconnect and replay; DB restart between intent and mutation; stale UID/resource-version; re-enrollment under wrong target identity; unreachable object store.
+- **Submission recovery:** drop the API response and replay concurrent keyed requests. Verify one Run, conflicting-input rejection, caller isolation and deletion-window behavior. Lose the Kubernetes create response, disconnect through Workflow completion and TTL expiry, then verify recovery from retained evidence. Remove that evidence and verify an unknown outcome with no second execution.
+- **Runtime outage:** disconnect the central API between tasks and after user code writes an output but before finalization. Verify the reported state reflects available evidence and observer recovery never reruns user code.
+- **Downgrade:** create identically named Workflows in matching namespaces on two targets. Disable remote placement and attempt a legacy writer rollback. Verify the writer cannot mutate either Workflow, including during garbage collection.
 - **Security:** token from target A presented as B; unauthorized tenant targeting; forged report origin; malicious Pod/log selector; namespace collisions across clusters; scoped service-account and TLS trust.
 - **Compatibility:** old SDK/API requests, old database rows, legacy recurring runs, single-cluster local PVCs, and frontend URLs/UX.
 - **Integration:** two independent K8s/Argo installations, one external SQL/object-store-backed KFP, run create/status/logs/terminate/delete and simultaneous matching namespace/name cases.
@@ -325,4 +336,4 @@ These are verified observations from that checkout, **not implementation claims 
 
 ## Decision requested
 
-Seek agreement on the **separation of durable ownership from disposable execution**, the semantic execution boundary, and the staged migration plan. Approval of this KEP should **not** imply approving all later phases or fixing every detailed API schema in advance. Each milestone should land with its own tests, compatibility assessment and ability to run unchanged in a single-cluster configuration.
+Seek agreement on the **separation of durable ownership from disposable execution**, the semantic execution boundary and implementation of **Phases 0–2**. Each milestone must include tests and a single-cluster compatibility assessment. Phases 3–6 describe the proposed direction. Remote placement requires the separate Phase 3 design review.
