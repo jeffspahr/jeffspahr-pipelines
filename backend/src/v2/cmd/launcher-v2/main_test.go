@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// allProvided marks each supplied launcher flag as present.
 func allProvided(flags []string) map[string]bool {
 	provided := make(map[string]bool, len(flags))
 	for _, name := range flags {
