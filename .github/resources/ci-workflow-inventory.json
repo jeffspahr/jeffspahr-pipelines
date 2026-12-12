@@ -135,9 +135,10 @@
     {
       "path": ".github/workflows/build-tools-images.yml",
       "name": "Build tools images",
-      "header_sha256": "8ef6007daef6cb110877e63c398df32490f279f995dc49ed999ecc61e2a0a53d",
+      "header_sha256": "a5d2a0fe94d0c1fad0753a7baea0d3e38170d32e004bbbba9261f7307325065e",
       "pull_request": {
         "branches": [
+          "bench/wall-*",
           "master",
           "main",
           "release-*"
@@ -1053,9 +1054,10 @@
     {
       "path": ".github/workflows/pre-commit.yml",
       "name": "pre-commit",
-      "header_sha256": "e0377c30becdf30c5650fd623bcd6dd00b57ec3901116af9ac25d4c05ed8a0fc",
+      "header_sha256": "e86c7a0ca6c7a52efeaed80617183623e305a765ab52e708408d2a7f5cd027ed",
       "pull_request": {
         "branches": [
+          "bench/wall-*",
           "master",
           "main"
         ]

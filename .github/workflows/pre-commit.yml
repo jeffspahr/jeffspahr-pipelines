@@ -27,6 +27,7 @@ on:
       - main
   pull_request:
     branches:
+      - 'bench/wall-*'
       - master
       - main
 concurrency:

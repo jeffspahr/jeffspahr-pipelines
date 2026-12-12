@@ -11,6 +11,7 @@ on:
       - 'release-*'
   pull_request:
     branches:
+      - 'bench/wall-*'
       - master
       - main
       - 'release-*'
