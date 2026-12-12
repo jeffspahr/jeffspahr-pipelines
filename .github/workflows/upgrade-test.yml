@@ -91,6 +91,8 @@ jobs:
       actions: read
       contents: read
     uses: ./.github/workflows/shared-ci-images-ready.yml
+    with:
+      runtime_first: true
 
   upgrade-test:
     needs: image-artifacts-ready
@@ -122,6 +124,16 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go
 
+      - name: Build and verify the release migration CLI
+        shell: bash
+        run: |
+          # Keep the compiler independent of step pipes. Join before upgrade verification.
+          nohup bash -euo pipefail > "$RUNNER_TEMP/release-build.log" 2>&1 <<'BUILD' &
+          trap 'echo $? > "$RUNNER_TEMP/release-build.status.tmp"; mv "$RUNNER_TEMP/release-build.status.tmp" "$RUNNER_TEMP/release-build.status"' EXIT
+          bash .github/resources/scripts/build-mlmd-migrate.sh \
+            "$RUNNER_TEMP/mlmd-migrate-release" "$RUNNER_TEMP/mlmd-upgrade-evidence"
+          BUILD
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -149,12 +161,73 @@ jobs:
           k8s_version: ${{ matrix.k8s_version }}
           cluster_name: ${{ env.CLUSTER_NAME }}
 
+      - name: Ensure a C toolchain for the rehearsal build
+        run: |
+          # Cluster setup can autoremove GCC, which the API server's SQLite driver needs.
+          if ! command -v gcc >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y build-essential
+          fi
+
+      - name: Build disposable migration binaries
+        shell: bash
+        run: |
+          # Keep the compiler independent of step pipes. Join before upgrade verification.
+          nohup bash -euo pipefail > "$RUNNER_TEMP/rehearsal-build.log" 2>&1 <<'BUILD' &
+          trap 'echo $? > "$RUNNER_TEMP/rehearsal-build.status.tmp"; mv "$RUNNER_TEMP/rehearsal-build.status.tmp" "$RUNNER_TEMP/rehearsal-build.status"' EXIT
+          rehearsal="$RUNNER_TEMP/mlmd-rehearsal"
+          evidence="$RUNNER_TEMP/mlmd-upgrade-evidence"
+          mkdir -p "$rehearsal"
+          mkdir -p "$evidence"
+          CGO_ENABLED=1 go build -buildvcs=true -mod=readonly -tags=mlmd_migration_test \
+            -o "$rehearsal/apiserver" ./backend/src/apiserver
+          CGO_ENABLED=0 go build -buildvcs=true -mod=readonly -tags=mlmd_migration_test \
+            -o "$rehearsal/mlmd-migrate" ./backend/src/apiserver/migration/mlmd/cmd/mlmd-migrate
+          "$rehearsal/mlmd-migrate" --check-release-eligibility
+          go version -m "$rehearsal/apiserver" "$rehearsal/mlmd-migrate" > "$evidence/rehearsal-binaries.txt"
+          # The hold check and rehearsal image require the verified target.
+          timeout 1500 bash -c 'until test -f "$RUNNER_TEMP/target-loaded"; do sleep 1; done'
+          status=0
+          docker run --rm --network=none --entrypoint /bin/mlmd-migrate kfp-api-server:upgrade-ci \
+            --check-release-eligibility > "$evidence/image-cli-hold.log" 2>&1 || status=$?
+          if [[ "$status" != 1 ]] || ! grep -Fq 'production MLMD migration is disabled' "$evidence/image-cli-hold.log"; then
+            cat "$evidence/image-cli-hold.log" >&2
+            exit 1
+          fi
+          docker build --network=none -t kfp-api-server:mlmd-rehearsal -f - "$rehearsal" <<'DOCKERFILE'
+          FROM kfp-api-server:upgrade-ci
+          COPY apiserver mlmd-migrate /bin/
+          DOCKERFILE
+          kind load docker-image --name "$CLUSTER_NAME" kfp-api-server:mlmd-rehearsal
+          BUILD
+
+      - name: Deploy pinned KFP 2.18.0
+        run: |
+          release=555bfa60a70da88c594960bdacfd78fa7c061043
+          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$release"
+          kubectl wait crd/applications.app.k8s.io --for=condition=Established --timeout=60s
+          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/env/platform-agnostic?ref=$release"
+          kubectl -n kubeflow rollout status deployment/mysql --timeout=240s
+          # The pinned MySQL deployment has no readiness probe.
+          source .github/resources/scripts/mlmd-upgrade-helpers.sh
+          wait_for_mysql_tcp kubeflow deployment/mysql 240
+          kubectl -n kubeflow rollout status deployment/ml-pipeline --timeout=240s
+
+      - name: Install Istio for the maintenance ingress test
+        if: matrix.scenario == 'clean' && (inputs.mlmd_scale_executions == '' || inputs.mlmd_scale_executions == 'disabled')
+        run: |
+          source .github/resources/scripts/ci-istio.sh
+          apply_ci_istio
+          kubectl -n istio-system rollout status deployment/istiod --timeout=300s
+          kubectl -n istio-system rollout status deployment/istio-ingressgateway --timeout=300s
+
       - name: Download and verify the target images
         id: target-images
         uses: ./.github/actions/shared-ci-images
         with:
           ready-state: ${{ needs.image-artifacts-ready.outputs.state }}
           kind: all
+          runtime_first: 'true'
           path: ${{ runner.temp }}/upgrade-images
 
       - name: Load the target API server
@@ -183,63 +256,20 @@ jobs:
             kind load docker-image --name "$CLUSTER_NAME" "kind-registry:5000/$app:ci"
           done
 
-      - name: Build and verify the release migration CLI
+      - name: Join migration builds and verify status
+        shell: bash
         run: |
-          bash .github/resources/scripts/build-mlmd-migrate.sh \
-            "$RUNNER_TEMP/mlmd-migrate-release" "$RUNNER_TEMP/mlmd-upgrade-evidence"
-
-      - name: Ensure a C toolchain for the rehearsal build
-        run: |
-          # Cluster setup can autoremove GCC, which the API server's SQLite driver needs.
-          if ! command -v gcc >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y build-essential
-          fi
-
-      - name: Build disposable migration binaries
-        run: |
-          set -euo pipefail
-          rehearsal="$RUNNER_TEMP/mlmd-rehearsal"
-          evidence="$RUNNER_TEMP/mlmd-upgrade-evidence"
-          mkdir -p "$rehearsal"
-          status=0
-          docker run --rm --network=none --entrypoint /bin/mlmd-migrate kfp-api-server:upgrade-ci \
-            --check-release-eligibility > "$evidence/image-cli-hold.log" 2>&1 || status=$?
-          if [[ "$status" != 1 ]] || ! grep -Fq 'production MLMD migration is disabled' "$evidence/image-cli-hold.log"; then
-            cat "$evidence/image-cli-hold.log" >&2
-            exit 1
-          fi
-          CGO_ENABLED=1 go build -buildvcs=true -mod=readonly -tags=mlmd_migration_test \
-            -o "$rehearsal/apiserver" ./backend/src/apiserver
-          CGO_ENABLED=0 go build -buildvcs=true -mod=readonly -tags=mlmd_migration_test \
-            -o "$rehearsal/mlmd-migrate" ./backend/src/apiserver/migration/mlmd/cmd/mlmd-migrate
-          "$rehearsal/mlmd-migrate" --check-release-eligibility
-          go version -m "$rehearsal/apiserver" "$rehearsal/mlmd-migrate" > "$evidence/rehearsal-binaries.txt"
-          docker build --network=none -t kfp-api-server:mlmd-rehearsal -f - "$rehearsal" <<'DOCKERFILE'
-          FROM kfp-api-server:upgrade-ci
-          COPY apiserver mlmd-migrate /bin/
-          DOCKERFILE
-          kind load docker-image --name "$CLUSTER_NAME" kfp-api-server:mlmd-rehearsal
-
-      - name: Deploy pinned KFP 2.18.0
-        run: |
-          release=555bfa60a70da88c594960bdacfd78fa7c061043
-          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$release"
-          kubectl wait crd/applications.app.k8s.io --for=condition=Established --timeout=60s
-          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/env/platform-agnostic?ref=$release"
-          kubectl -n kubeflow rollout status deployment/mysql --timeout=240s
-          # The pinned MySQL deployment has no readiness probe.
-          source .github/resources/scripts/mlmd-upgrade-helpers.sh
-          wait_for_mysql_tcp kubeflow deployment/mysql 240
-          kubectl -n kubeflow rollout status deployment/ml-pipeline --timeout=240s
-
-      - name: Install Istio for the maintenance ingress test
-        if: matrix.scenario == 'clean' && (inputs.mlmd_scale_executions == '' || inputs.mlmd_scale_executions == 'disabled')
-        run: |
-          source .github/resources/scripts/ci-istio.sh
-          apply_ci_istio
-          kubectl -n istio-system rollout status deployment/istiod --timeout=300s
-          kubectl -n istio-system rollout status deployment/istio-ingressgateway --timeout=300s
+          touch "$RUNNER_TEMP/target-loaded"
+          failed=0
+          for build in release-build rehearsal-build; do
+            if ! timeout 900 bash -c 'until test -f "$1"; do sleep 1; done' bash "$RUNNER_TEMP/$build.status" ||
+                ! grep -qx 0 "$RUNNER_TEMP/$build.status"; then
+              echo "::error::$build failed or timed out"
+              failed=1
+            fi
+            cat "$RUNNER_TEMP/$build.log"
+          done
+          exit "$failed"
 
       - name: Verify pinned upgrade and rollback
         env:

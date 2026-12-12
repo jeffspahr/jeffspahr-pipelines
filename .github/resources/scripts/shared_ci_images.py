@@ -1660,6 +1660,7 @@ def main():
     readiness.add_argument(
         '--architecture', required=True, choices=ARCHITECTURES
     )
+    readiness.add_argument('--runtime-first', action='store_true')
     readiness.add_argument('--include-tensorboard', action='store_true')
     readiness.add_argument('--state', required=True, type=Path)
     readiness.add_argument('--output', required=True, type=Path)
@@ -1667,6 +1668,7 @@ def main():
     imported.add_argument(
         '--architecture', required=True, choices=ARCHITECTURES
     )
+    imported.add_argument('--complete-runtime', action='store_true')
     imported.add_argument('--kind', required=True, choices=(*IMAGE_SETS, 'all'))
     imported.add_argument('--state', required=True, type=Path)
     imported.add_argument('--output', required=True, type=Path)
@@ -1701,11 +1703,15 @@ def main():
         elif args.command == 'bundle':
             validate_bundle(identity, args.architecture, args.directory)
         elif args.command == 'prepare':
+            kind = 'all' if args.architecture == 'amd64' else 'images'
+            if args.runtime_first:
+                require(kind == 'all' and not args.include_tensorboard, 'Expected AMD64 upgrade')
+                kind = 'runtime'
             state = resolve(
                 api,
                 identity,
                 args.architecture,
-                'all' if args.architecture == 'amd64' else 'images',
+                kind,
                 args.state,
                 require_bundle=True,
             )
@@ -1733,13 +1739,20 @@ def main():
                 os.environ['SHARED_IMAGE_READY_STATE'],
                 identity,
                 args.architecture,
-                args.kind,
+                'runtime' if args.complete_runtime else args.kind,
                 api=api,
                 retry_cache=args.state.with_name(
                     args.state.name + '.retry-preflight'
                 ),
             )
             write_json(args.state, state)
+            if args.complete_runtime:
+                require(args.kind == 'all', 'Expected all upgrade images')
+                original = state['sets']['runtime']
+                state = resolve(
+                    api, identity, args.architecture, 'all', args.state, require_bundle=True
+                )
+                require(state['sets']['runtime'] == original, 'Runtime artifact changed')
             emit_outputs(args.output, state, args.kind)
         elif args.command == 'resolve':
             state = resolve(

@@ -7,6 +7,10 @@ on:
         description: Native image architecture
         type: string
         default: amd64
+      runtime_first:
+        description: Start upgrade preparation after pinning the runtime archive
+        type: boolean
+        default: false
       include_tensorboard:
         description: Also resolve the optional viewer image before cluster setup
         type: boolean
@@ -40,6 +44,7 @@ jobs:
           INCLUDE_TENSORBOARD: ${{ inputs.include_tensorboard }}
         run: |
           extra=()
+          if [[ "${{ inputs.runtime_first }}" == true ]]; then extra+=(--runtime-first); fi
           if [[ "$INCLUDE_TENSORBOARD" == true ]]; then extra+=(--include-tensorboard); fi
           python3 .github/resources/scripts/shared_ci_images.py prepare "${extra[@]}" \
             --architecture "$IMAGE_ARCHITECTURE" \

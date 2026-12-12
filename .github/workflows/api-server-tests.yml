@@ -123,6 +123,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Prepare test binaries in parallel with Kind
+        uses: ./.github/actions/prepare-go-suite
+        with:
+          directory: ${{ env.API_TESTS_DIR }}
+
       - name: Create cluster
         uses: ./.github/actions/create-cluster
         with:
@@ -203,6 +208,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Prepare test binaries in parallel with Kind
+        uses: ./.github/actions/prepare-go-suite
+        with:
+          directory: ${{ env.API_TESTS_DIR }}
 
       - name: Create cluster
         uses: ./.github/actions/create-cluster
@@ -332,6 +342,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Prepare test binaries in parallel with Kind
+        uses: ./.github/actions/prepare-go-suite
+        with:
+          directory: ${{ env.API_TESTS_DIR }}
+
       - name: Create cluster
         uses: ./.github/actions/create-cluster
         id: create-cluster
@@ -422,6 +437,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Prepare test binaries in parallel with Kind
+        uses: ./.github/actions/prepare-go-suite
+        with:
+          directory: ${{ env.API_TESTS_DIR }}
 
       - name: Create cluster
         uses: ./.github/actions/create-cluster

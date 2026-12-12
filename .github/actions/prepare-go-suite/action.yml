@@ -1,0 +1,56 @@
+name: Compile Go suites during cluster setup
+description: Prime the Go build cache without running or skipping any tests
+inputs:
+  directory:
+    required: true
+    description: Suite package
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      with:
+        go-version-file: go.mod
+        # Caching is handled by the dedicated test-lane cache below; the
+        # default setup-go cache key is shared with non-test workflows and
+        # would never contain the compiled Ginkgo test suites.
+        cache: false
+
+    - name: Resolve Go cache metadata
+      id: go-cache-meta
+      shell: bash
+      run: |
+        {
+          echo "gomodcache=$(go env GOMODCACHE)"
+          echo "gocache=$(go env GOCACHE)"
+          echo "week=$(date -u +%G-%V)"
+        } >> "$GITHUB_OUTPUT"
+
+    # Without a warm module and build cache every test lane downloads Go
+    # modules and compiles the Ginkgo suites from scratch (~3 minutes before
+    # the first spec runs). The weekly key suffix plus restore-keys keeps
+    # compile artifacts fresh as sources drift between dependency changes.
+    - name: Restore Go build and module caches
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ${{ steps.go-cache-meta.outputs.gomodcache }}
+          ${{ steps.go-cache-meta.outputs.gocache }}
+        key: go-test-lanes-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ steps.go-cache-meta.outputs.week }}
+        restore-keys: |
+          go-test-lanes-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
+          go-test-lanes-${{ runner.os }}-
+
+    - name: Warm test cache
+      shell: bash
+      env:
+        SUITE: ${{ inputs.directory }}
+      run: |
+        echo "KFP_GO_WARMUP=true" >> "$GITHUB_ENV"
+        nohup bash -euo pipefail > "$RUNNER_TEMP/compile.log" 2>&1 <<'BUILD' &
+        trap 'echo $? > "$RUNNER_TEMP/compile.status.tmp"; mv "$RUNNER_TEMP/compile.status.tmp" "$RUNNER_TEMP/compile.status"' EXIT
+        export GOPROXY="https://proxy.golang.org|direct"
+        bash .github/resources/scripts/download-go-modules.sh
+        go build -p 2 -o /dev/null github.com/onsi/ginkgo/v2/ginkgo
+        go test -p 2 -c -cover -o /dev/null "$SUITE"
+        BUILD

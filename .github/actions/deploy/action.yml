@@ -137,7 +137,10 @@ runs:
     - name: Load Runtime Base Images Into Kind
       shell: bash
       run: |
-        set -euo pipefail
+        # The runtime archive is already checksum-verified. Import it alongside
+        # one other Kind archive and require both imports before deployment.
+        nohup bash -euo pipefail > "$RUNNER_TEMP/runtime-load.log" 2>&1 <<'LOAD' &
+        trap 'echo $? > "$RUNNER_TEMP/runtime-load.status.tmp"; mv "$RUNNER_TEMP/runtime-load.status.tmp" "$RUNNER_TEMP/runtime-load.status"' EXIT
 
         RUNTIME_BASE_IMAGE_ARCHIVE="${{ inputs.image_path }}/runtime-base-images/runtime-base-images.tar"
 
@@ -149,6 +152,7 @@ runs:
         retry 3 10 kind --name "${{ inputs.cluster_name }}" load image-archive "${RUNTIME_BASE_IMAGE_ARCHIVE}"
         verify_runtime_base_images_in_kind .github/resources/runtime-base-images.txt "${{ inputs.cluster_name }}"
         rm "${RUNTIME_BASE_IMAGE_ARCHIVE}"
+        LOAD
 
     - name: Load Modelcar Fixture Into Kind
       if: ${{ inputs.load_modelcar_fixture == 'true' }}
@@ -171,15 +175,21 @@ runs:
       run: |
         # These images are deployed directly by the CI manifests and use
         # IfNotPresent in the CI install path, so loading the image archive
-        # into the Kind node is sufficient. Import two at a time: this overlaps
-        # decompression without flooding the single Kind node's containerd.
+        # into the Kind node is sufficient. The runtime archive imports in parallel.
         source .github/resources/scripts/ci-image-artifacts.sh
         ARCHIVES=()
         for app in "${CONTROL_PLANE_IMAGE_ARTIFACTS[@]}"; do
           ARCHIVES+=("${{ inputs.image_path }}/$app/$app.tar")
         done
         ./.github/resources/scripts/load-kind-image-archives.sh \
-          "${{ inputs.cluster_name }}" 2 "${ARCHIVES[@]}"
+          "${{ inputs.cluster_name }}" 1 "${ARCHIVES[@]}"
+
+    - name: Require successful runtime image import
+      shell: bash
+      run: |
+        timeout 600 bash -c 'until test -f "$RUNNER_TEMP/runtime-load.status"; do sleep 1; done'
+        cat "$RUNNER_TEMP/runtime-load.log"
+        grep -qx 0 "$RUNNER_TEMP/runtime-load.status"
 
     - name: Load Driver and Launcher Images Into Kind
       shell: bash

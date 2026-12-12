@@ -13,6 +13,9 @@ inputs:
   layout:
     description: Use nested directories for deploy or flat files for ARM smoke
     default: nested
+  runtime_first:
+    description: Finish resolving a pinned runtime producer before fetching all images
+    default: 'false'
   ready-state:
     description: Validated state from this workflow's shared image readiness job
     default: ''
@@ -48,14 +51,17 @@ runs:
         GH_TOKEN: ${{ github.token }}
         IMAGE_ARCHITECTURE: ${{ inputs.architecture }}
         IMAGE_KIND: ${{ inputs.kind }}
+        RUNTIME_FIRST: ${{ inputs.runtime_first }}
         PRODUCER_STATE: ${{ inputs.state }}
         SHARED_IMAGE_READY_STATE: ${{ inputs.ready-state }}
       run: |
+        extra=()
+        if [[ "$RUNTIME_FIRST" == true ]]; then extra+=(--complete-runtime); fi
         command=resolve
         if [[ -n "$SHARED_IMAGE_READY_STATE" ]]; then
           command=import-ready
         fi
-        python3 .github/resources/scripts/shared_ci_images.py "$command" \
+        python3 .github/resources/scripts/shared_ci_images.py "$command" "${extra[@]}" \
           --architecture "$IMAGE_ARCHITECTURE" --kind "$IMAGE_KIND" \
           --state "$PRODUCER_STATE" --output "$GITHUB_OUTPUT"
     - name: Download exact shared image artifacts

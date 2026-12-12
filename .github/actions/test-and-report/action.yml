@@ -142,6 +142,7 @@ runs:
       continue-on-error: true
 
     - name: Set up Go
+      if: env.KFP_GO_WARMUP != 'true'
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
       with:
         go-version-file: go.mod
@@ -151,6 +152,7 @@ runs:
         cache: false
 
     - name: Resolve Go cache metadata
+      if: env.KFP_GO_WARMUP != 'true'
       id: go-cache-meta
       shell: bash
       run: |
@@ -165,6 +167,7 @@ runs:
     # the first spec runs). The weekly key suffix plus restore-keys keeps
     # compile artifacts fresh as sources drift between dependency changes.
     - name: Restore Go build and module caches
+      if: env.KFP_GO_WARMUP != 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
@@ -174,6 +177,16 @@ runs:
         restore-keys: |
           go-test-lanes-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
           go-test-lanes-${{ runner.os }}-
+
+    - name: Wait for the Go cache warmup
+      if: env.KFP_GO_WARMUP == 'true'
+      shell: bash
+      run: |
+        timeout 600 bash -c 'until test -f "$RUNNER_TEMP/compile.status"; do sleep 1; done'
+        cat "$RUNNER_TEMP/compile.log"
+        if ! grep -qx 0 "$RUNNER_TEMP/compile.status"; then
+          echo "::warning::Cold compile failed. The regular Ginkgo build will compile the suite."
+        fi
 
     - name: Download Go modules
       shell: bash
