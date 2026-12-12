@@ -39,7 +39,7 @@ These are problems with the **ownership and lifecycle boundary**, not simply the
 5. Incremental adoption and single-cluster compatibility throughout the transition.
 6. Explicit target capabilities and admission rules, later extended to policy- and capacity-based placement and draining.
 7. Vendor neutrality: external persistence, object stores, identity, secrets, and cluster implementations are deployment choices.
-8. Testable separation that permits—but does not initially require—hosting UI/API/control services outside Kubernetes.
+8. Support optional deployment of UI, API and control services outside Kubernetes.
 
 ## Non-goals and deferred concerns
 
@@ -199,7 +199,7 @@ Runtime Pods execute local Kubernetes operations (PVC creation/deletion, ConfigM
 
 Phases are **capability gates**, not a single giant release. Each may be subdivided into narrow PRs with tests, dark-launch configuration and rollback. In particular, phases 0–3 offer independent improvements on existing single-cluster installations.
 
-### Phase 0 — Contracts, inventory and test harness (no behavioral changes)
+### Phase 0. Contracts, inventory and test harness (no behavioral changes)
 
 - Agree on invariants, user-visible semantics, terminology, lifecycle, failure modes and supported feature matrix.
 - Inventory independent Kubernetes construction paths in API, persistence agent, controllers, plugins, frontend and runtime. Identify central-only versus execution-target clients.
@@ -208,16 +208,29 @@ Phases are **capability gates**, not a single giant release. Each may be subdivi
 
 **Exit:** agreed minimal execution contract, initial APIs/storage model and reproducible failing tests for known single-cluster orphaning/deletion behaviors.
 
-### Phase 1 — Decouple frontend-server execution reads (independently useful)
+### Phase 1. Decouple frontend-server execution reads
 
-- Introduce/expand run-authorized backend endpoints for logs, pod/task information, events, artifacts and Workflow-derived state.
-- Migrate frontend handlers incrementally; preserve paths and behavior while switching implementation.
-- Inventory and isolate Viewer/TensorBoard and Secret/config access; leave explicitly legacy-only paths until replacements exist.
-- Reduce frontend K8s RBAC only after corresponding routes no longer need it.
+Use [KEP-14668](https://github.com/kubeflow/pipelines/pull/15489) and its
+[implementation tracker](https://github.com/kubeflow/pipelines/issues/14668)
+for this phase. Keep the existing single-cluster deployment and URLs.
 
-**Exit:** ordinary run detail/log/artifact flows no longer require the frontend server's direct Kubernetes client; single-cluster UX remains unchanged. This is its own upstream-sized workstream.
+1. Start with [run-bound log authorization](https://github.com/kubeflow/pipelines/pull/15553).
+   Verify caller, live Pod and archive scope with two tenants. The temporary Node reader
+   still needs direct access at this point.
+2. Serve bytes through the backend and remove that reader. Migrate artifact access
+   starting with a registered preview. Resolve Workflow-derived state, retained task
+   diagnostics and events through authorized KFP operations. Preserve warnings and
+   document retirement of unused routes. Prefer task IDs for new APIs.
+3. Deny direct Kubernetes and storage access for these browser and Node flows.
+   Inventory any remaining Viewer/TensorBoard, Secret and configuration dependencies.
+   Remove each permission once its last consumer migrates.
 
-### Phase 2 — Durable execution identity and safe lifecycle (single target)
+**Exit:** run details, logs, artifacts and supported diagnostics pass allow, deny and
+recovery tests with unchanged single-cluster UX. KEP-14668 continues through viewer
+migration, deployment metadata, shared image cleanup and final privilege removal.
+Those remaining tasks can proceed alongside Phase 2.
+
+### Phase 2. Durable execution identity and safe lifecycle (single target)
 
 - Add stable legacy/default target ID, immutable persisted Run target and migration/backfill of old rows.
 - Update explicit SQL projections and API converters, not merely ORM models. Include Workflow UID and retry-generation fences.
@@ -227,7 +240,7 @@ Phases are **capability gates**, not a single giant release. Each may be subdivi
 
 **Exit:** unchanged existing single-cluster operation plus safe recovery under ambiguous create, delete outage and process restarts. A lost API response followed by a keyed retry resolves to the same Run. An unresolved submission stays visible without launching a duplicate. No multi-target exposure required.
 
-### Phase 3 — Multi-target observation, identity and first remote run (explicit target)
+### Phase 3. Multi-target observation, identity and first remote run (explicit target)
 
 **Entry:** A follow-up design review must approve the remote trust model, runtime connectivity requirements, execution evidence retention and rollback safeguards before enabling remote placement.
 
@@ -238,9 +251,15 @@ Phases are **capability gates**, not a single giant release. Each may be subdivi
 - Support create/get/list/observe/cancel/delete on remote targets; default cache to disabled for remote targets and validate required object-storage access.
 - Explicitly reject remote unsupported features; do not silently route to legacy cluster.
 
+Repeat the Phase 1 tests with identical namespace, Workflow and Pod names on two
+targets. Disconnect one target and verify that the backend never substitutes the other.
+Retire the first target and verify authorized historical logs, artifacts and task state
+without its Kubernetes API or Secrets. Deny revoked callers and show stale observations
+separately from terminal results. Unsupported viewer launches must fail explicitly.
+
 **Exit:** one API/UI/database records runs executed concurrently on two clusters, with verified status/logs, safe target-specific delete, auth isolation, and recoverable disconnect. Legacy single-cluster paths work unchanged.
 
-### Phase 4 — Move recurring intent and lifecycle management centrally
+### Phase 4. Move recurring intent and lifecycle management centrally
 
 - Uncouple scheduling intent from target-local ScheduledWorkflow ownership; trigger central run creation with replay-safe scheduling IDs.
 - Support target READY/DRAINING/DISABLED registration lifecycle and health/freshness; disable new placement immediately on drain.
@@ -249,7 +268,7 @@ Phases are **capability gates**, not a single giant release. Each may be subdivi
 
 **Exit:** a target can be drained/replaced without moving tenant definitions, history or schedules; recurring work can land on a subsequent target.
 
-### Phase 5 — Policy/capability-based placement and operational resilience
+### Phase 5. Policy/capability-based placement and operational resilience
 
 - Resolve run constraints (tenant, region, runtime capabilities, object-store access) before optimizing among eligible READY targets.
 - Placement initially can be simple deterministic/weighted choice; queue depth, cost and capacity can be added later. Hard constraints remain explicit.
@@ -258,7 +277,7 @@ Phases are **capability gates**, not a single giant release. Each may be subdivi
 
 **Exit:** adding capacity immediately makes it eligible for new work; scale-in/rebuild doesn't cause tenant migration; control-plane outage and target outage are separated failure domains.
 
-### Phase 6 — Optional later extensions (separate KEPs where warranted)
+### Phase 6. Optional later extensions (separate KEPs where warranted)
 
 - Execution agents with local credential custody and outbound-only connectivity.
 - Durable/shared filesystem capability + bindings and external storage preparation API (EFS, FSx, etc.).
@@ -330,7 +349,7 @@ These are verified observations from that checkout, **not implementation claims 
 2. What is the precise command protocol/consistency contract and tombstone retention rule?
 3. Should the first adapter be direct clients, and when does agent transport become a separately reviewable improvement?
 4. How are runtime workload identities authenticated against a non-local control plane without weakening tenant authorization?
-5. Which frontend Kubernetes routes can use existing APIs immediately, and which require new narrow APIs?
+5. Use the [frontend API inventory](https://github.com/kubeflow/pipelines/pull/15489) for route decisions. Which execution binding and freshness fields must the backend retain for those operations and the [draft task read model](https://github.com/kubeflow/pipelines/pull/15774)?
 6. Which existing features are legacy-target-only during initial rollout (retry, schedules, cache, Viewer, storage)?
 7. How is control-plane HA coordination expressed without committing upstream to a single DB vendor?
 
