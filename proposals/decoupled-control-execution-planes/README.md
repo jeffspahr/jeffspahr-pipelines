@@ -64,7 +64,7 @@ These are problems with the **ownership and lifecycle boundary**, not simply the
 - **Durable commands:** Submit/cancel/delete intent survives a control-plane restart and target outage. Ambiguous network errors are reconciled, not blindly repeated.
 - **Execution resources are disposable:** Workflow, Pods, ephemeral volumes, and run-scoped PVCs may be deleted when execution ends or the target is retired. Durable outputs must be exported.
 - **Deployment agnostic:** Core services cannot rely on in-cluster service discovery, a Kubernetes Lease, TokenReview, ConfigMaps, or Kubernetes Secrets as their only implementation.
-- **Compatibility:** Legacy single-cluster installation behavior remains available and existing persisted rows remain addressable through a stable legacy/default target.
+- **Compatibility:** Legacy single-cluster installation behavior remains available and verified native runs retain a stable legacy target. Imported history stays archive-only.
 
 ## High-level architecture
 
@@ -199,6 +199,10 @@ Runtime Pods execute local Kubernetes operations (PVC creation/deletion, ConfigM
 
 Phases are **capability gates**, not a single giant release. Each may be subdivided into narrow PRs with tests, dark-launch configuration and rollback. In particular, phases 0–3 offer independent improvements on existing single-cluster installations.
 
+Frontend work can proceed with local evidence while the other contracts are reviewed.
+It requires neither the Phase 2 schema nor the draft task read model. Track the phase
+exits here until implementation work is accepted upstream.
+
 ### Phase 0. Contracts, inventory and test harness (no behavioral changes)
 
 - Agree on invariants, user-visible semantics, terminology, lifecycle, failure modes and supported feature matrix.
@@ -232,9 +236,20 @@ Those remaining tasks can proceed alongside Phase 2.
 
 ### Phase 2. Durable execution identity and safe lifecycle (single target)
 
-- Add stable legacy/default target ID, immutable persisted Run target and migration/backfill of old rows.
+Use the accepted attempt contract in [#15516](https://github.com/kubeflow/pipelines/issues/15516)
+and the lifecycle rules in [#14322](https://github.com/kubeflow/pipelines/issues/14322)
+when enabling retries. A retry claim can advance a private generation without
+establishing a new attempt. Reconcile the claim before replacing the accepted binding.
+Keep remote retry disabled until this behavior is qualified.
+
+- Bind verified native legacy runs to a stable local target. Keep imported history
+  archive-only and withhold live access for ambiguous rows pending reconciliation.
 - Update explicit SQL projections and API converters, not merely ORM models. Include Workflow UID and retry-generation fences.
-- Persist submission/termination/deletion intent with idempotency and reconciliation; correct create-before-row and delete-on-error hazards.
+- Persist submission, termination and deletion intent for ad hoc Runs. Fence dispatch
+  against cancellation and deletion. Cancel queued work before dispatch. If submission
+  may already have succeeded, reconcile its identity before conditional cleanup.
+  Retain the tombstone through late responses. Legacy recurring submissions stay
+  local until their separate migration in Phase 4.
 - Introduce semantic execution interface around ResourceManager with the existing local Kubernetes adapter.
 - Add detailed operation/freshness metrics and target-qualified log/audit metadata.
 
@@ -244,17 +259,23 @@ Those remaining tasks can proceed alongside Phase 2.
 
 **Entry:** A follow-up design review must approve the remote trust model, runtime connectivity requirements, execution evidence retention and rollback safeguards before enabling remote placement.
 
+- Enforce the writer version floor and rollback rules below before remote admission.
+  Require a ready target, authorized tenant and runtime identity, and access to required
+  storage. Recheck at dispatch. Hold blocked intent on the selected target until
+  reconciliation or cancellation.
 - Static registry for a small number of known targets with unique IDs, scoped Kubernetes credentials, endpoints, namespace mappings and health.
 - Per-target execution service bundles and informer/queue contexts; authenticate report origin and fence reconciliation by target/UID/generation.
-- Expose optional target selection in protobuf, API, SDK and UI, defaulting old clients to the historical target.
+- Expose optional target selection in protobuf, API, SDK and UI, defaulting new submissions from old clients to the historical target while eligible. Reject unavailable defaults explicitly.
 - Compile runtime with central API endpoint/TLS, authenticate run-bound requests using target-qualified trust, and route live logs through Run ID.
 - Support create/get/list/observe/cancel/delete on remote targets; default cache to disabled for remote targets and validate required object-storage access.
 - Explicitly reject remote unsupported features; do not silently route to legacy cluster.
 
 Repeat the Phase 1 tests with identical namespace, Workflow and Pod names on two
 targets. Disconnect one target and verify that the backend never substitutes the other.
-Retire the first target and verify authorized historical logs, artifacts and task state
-without its Kubernetes API or Secrets. Deny revoked callers and show stale observations
+Simulate loss of the first target's API and Secrets after exporting durable outputs.
+Verify authorized archived logs, artifacts and last observed task state. Keep the
+registration and cleanup obligations intact until Phase 4.
+Deny revoked callers and show stale observations
 separately from terminal results. Unsupported viewer launches must fail explicitly.
 
 **Exit:** one API/UI/database records runs executed concurrently on two clusters, with verified status/logs, safe target-specific delete, auth isolation, and recoverable disconnect. Legacy single-cluster paths work unchanged.
@@ -263,7 +284,11 @@ separately from terminal results. Unsupported viewer launches must fail explicit
 
 - Uncouple scheduling intent from target-local ScheduledWorkflow ownership; trigger central run creation with replay-safe scheduling IDs.
 - Support target READY/DRAINING/DISABLED registration lifecycle and health/freshness; disable new placement immediately on drain.
-- Implement safe removal criteria: no active executions and all execution-scoped resources/cleanup obligations settled.
+- Block removal while submissions are pending or ambiguous, executions remain
+  active, schedules can still fire locally or evidence and cleanup are outstanding.
+  Verify durable exports and independent access before removing credentials.
+  Preserve historical bindings and reserve the retired ID permanently. Repeat
+  historical read and revocation tests after actual removal.
 - Migrate recurring jobs incrementally; preserve schedule identity, audit history and old Jobs while a transition mechanism is active.
 
 **Exit:** a target can be drained/replaced without moving tenant definitions, history or schedules; recurring work can land on a subsequent target.
@@ -288,7 +313,9 @@ separately from terminal results. Unsupported viewer launches must fail explicit
 ## Versioned compatibility and rollout
 
 - Default target is a stable identity, not a mutable alias that retroactively moves old runs.
-- Legacy rows with null target resolve to the old local target and are backfilled; do not invalidate namespace/Workflow UID semantics.
+- Backfill only verified native legacy bindings. Test imported history and a
+  same-name local Workflow side by side. Imported rows cannot trigger live reads,
+  retries or cleanup. Unknown provenance never permits a default-target mutation.
 - Existing SDK clients may omit target; new clients can specify it. Preserve protobuf field numbers and HTTP body mappings.
 - Feature flags and capability checks gate remote functionality. A disabled remote feature returns an explicit unsupported response rather than partial behavior.
 - Ensure status/report and cache SQL indexes account for target IDs without violating existing single-target scans/filters.
@@ -302,6 +329,7 @@ separately from terminal results. Unsupported viewer launches must fail explicit
 - **Unit/contract:** submission idempotency; immutable target; target-qualified lookup; authorization; state/generation monotonicity; capability gates and drain transitions.
 - **Fault injection:** timeout after Kubernetes accepted create; repeated create; unavailable target on delete/cancel; agent/observer disconnect and replay; DB restart between intent and mutation; stale UID/resource-version; re-enrollment under wrong target identity; unreachable object store.
 - **Submission recovery:** drop the API response and replay concurrent keyed requests. Verify one Run, conflicting-input rejection, caller isolation and deletion-window behavior. Lose the Kubernetes create response, disconnect through Workflow completion and TTL expiry, then verify recovery from retained evidence. Remove that evidence and verify an unknown outcome with no second execution.
+- **Lifecycle races:** cancel before dispatch, delete during ambiguous creation and deliver a late success. Check that queued work stays cancelled and any accepted execution is cleaned up on its bound target only.
 - **Runtime outage:** disconnect the central API between tasks and after user code writes an output but before finalization. Verify the reported state reflects available evidence and observer recovery never reruns user code.
 - **Downgrade:** create identically named Workflows in matching namespaces on two targets. Disable remote placement and attempt a legacy writer rollback. Verify the writer cannot mutate either Workflow, including during garbage collection.
 - **Security:** token from target A presented as B; unauthorized tenant targeting; forged report origin; malicious Pod/log selector; namespace collisions across clusters; scoped service-account and TLS trust.
