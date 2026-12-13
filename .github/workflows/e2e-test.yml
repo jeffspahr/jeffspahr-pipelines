@@ -442,7 +442,7 @@ jobs:
           DISPATCH_TEST_LABEL: ${{ inputs.test_label }}
           DISPATCH_NAMESPACE: ${{ inputs.namespace }}
         run: |
-          NUMBER_OF_NODES=12
+          NUMBER_OF_NODES=10
           TEST_LABEL=${{ matrix.test_label }}
           NAMESPACE=${{ env.NAMESPACE }}
           if [ "$TEST_LABEL" == "E2ECriticalShardA" ] || [ "$TEST_LABEL" == "E2ECriticalShardB" ]; then
