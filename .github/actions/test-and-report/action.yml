@@ -506,6 +506,16 @@ runs:
       run: ./.github/resources/scripts/conntrack-window.sh report /tmp/kfp-conntrack-window.tsv
       continue-on-error: true
 
+    - name: Measure RAM disk and host headroom
+      if: ${{ always() && env.KFP_BENCH_RAM != '' }}
+      shell: bash
+      run: |
+        kill "$KFP_BENCH_PID" || true
+        awk 'NF==2 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
+          if (!low || $1<low) low=$1
+          if ($2>peak) peak=$2
+        } END {printf "KFP_RAM peak_kib=%d min_available_kib=%d\n",peak,low}' "$RUNNER_TEMP/kfp-memory.tsv"
+
     - name: Render runner telemetry
       # Stops the sampler and writes the stats table + mermaid charts to the
       # job summary. Runs for passing lanes too (a green run's baseline is

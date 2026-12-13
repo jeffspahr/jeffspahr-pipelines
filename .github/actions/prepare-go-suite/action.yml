@@ -7,6 +7,28 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Stage verified archives and Go scratch files in bounded memory
+      shell: bash
+      run: |
+        set -euo pipefail
+        scratch=$(mktemp -d "$RUNNER_TEMP/kfp-ram.XXXXXX")
+        sudo mount -t tmpfs -o "size=7G,nodev,nosuid,uid=$(id -u),gid=$(id -g),mode=0700" tmpfs "$scratch"
+        mkdir "$scratch/go" "$scratch/images" "$scratch/runtime"
+        mkdir "images_$GITHUB_RUN_ID" runtime-base-images-cache
+        sudo mount --bind "$scratch/images" "images_$GITHUB_RUN_ID"
+        sudo mount --bind "$scratch/runtime" runtime-base-images-cache
+        echo "GOTMPDIR=$scratch/go" >> "$GITHUB_ENV"
+        echo "KFP_BENCH_RAM=$scratch" >> "$GITHUB_ENV"
+        export KFP_BENCH_RAM="$scratch"
+        nohup bash -euo pipefail > "$RUNNER_TEMP/kfp-memory.tsv" 2>&1 <<'SAMPLE' &
+        while true; do
+          awk '/MemAvailable:/ {printf "%d ", $2}' /proc/meminfo
+          df -k --output=used "$KFP_BENCH_RAM" | tail -1
+          sleep 3
+        done
+        SAMPLE
+        echo "KFP_BENCH_PID=$!" >> "$GITHUB_ENV"
+
     - name: Set up Go
       uses: ./.github/actions/setup-go
       with:
