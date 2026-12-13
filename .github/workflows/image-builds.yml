@@ -231,6 +231,8 @@ jobs:
       - name: Set up Go provenance reader
         if: ${{ matrix.image != 'frontend' && matrix.image != 'tensorboard' && matrix.image != 'profile-controller' }}
         uses: ./.github/actions/setup-go
+        with:
+          cache: false  # Only reads binary metadata. BuildKit owns compilation.
 
       - name: Read frontend Node version
         id: frontend_node
@@ -380,6 +382,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ steps.frontend-image.outcome == 'success' || steps.save-image.outcome == 'success' || steps.rebuild.outcome == 'success' }}
         with:
+          compression-level: 0
           name: ${{ inputs.shared && format('{0}-attempt-{1}', env.ARTIFACT_NAME, github.run_attempt) || env.ARTIFACT_NAME }}
           path: |
             ${{ env.ARTIFACTS_PATH }}/${{ env.ARTIFACT_NAME }}.tar

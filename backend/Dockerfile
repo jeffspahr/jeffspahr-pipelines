@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # 1. Build api server application
-FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS builder
+FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS modules
 WORKDIR /go/src/github.com/kubeflow/pipelines
 
 COPY ./go.mod ./
@@ -28,6 +28,8 @@ ENV GOPROXY=https://proxy.golang.org|direct
 RUN GO111MODULE=on go mod download
 RUN go list -mod=readonly -m -f '{{.Version}}' github.com/argoproj/argo-workflows/v4 > /tmp/argo-version
 
+# Compile samples and Go binaries independently after module resolution.
+FROM modules AS builder
 COPY . .
 RUN GO111MODULE=on go build -buildvcs=true -mod=readonly -o /bin/apiserver ./backend/src/apiserver
 RUN GO111MODULE=on go build -buildvcs=true -mod=readonly -o /bin/mlmd-migrate ./backend/src/apiserver/migration/mlmd/cmd/mlmd-migrate
@@ -57,7 +59,7 @@ RUN echo "Building for architecture: ${TARGETARCH}"
 
 # Download the Argo CLI matching the runtime module so that the samples are
 # validated with the same release KFP builds against.
-COPY --from=builder /tmp/argo-version /tmp/argo-version
+COPY --from=modules /tmp/argo-version /tmp/argo-version
 RUN ARGO_VERSION="$(cat /tmp/argo-version)" && \
     curl -fsSL -H "Accept: application/octet-stream" \
         https://github.com/argoproj/argo-workflows/releases/download/${ARGO_VERSION}/argo-linux-$TARGETARCH.gz \
@@ -72,7 +74,6 @@ COPY backend/src/apiserver/config/sample_config.json /samples/
 
 # Compiling the preloaded samples.
 # The default image is replaced with the GCR-hosted python image.
-RUN apt-get update && apt-get install -y jq
 RUN set -ex; \
     echo "Checking sample_config.json"; \
     cat /samples/sample_config.json; \

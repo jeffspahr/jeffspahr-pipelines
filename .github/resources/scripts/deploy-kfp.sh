@@ -129,6 +129,13 @@ elif [ -n "${AWF_VERSION}"  ]; then
   echo "Manifests updated for Argo version ${AWF_VERSION}."
 fi
 
+# Only the ephemeral E2E checkout uses a shorter controller requeue interval.
+if [[ "${KFP_E2E_FAST_REQUEUE:-}" == true ]]; then
+  patch=manifests/kustomize/third-party/argo/base/workflow-controller-deployment-patch.yaml
+  sed -i '/name: DEFAULT_REQUEUE_TIME/{n;s/"6s"/"2s"/;}' "$patch" || exit 1
+  grep -A1 'name: DEFAULT_REQUEUE_TIME' "$patch" | grep -q '"2s"' || exit 1
+fi
+
 kubectl apply -k "manifests/kustomize/cluster-scoped-resources/" || EXIT_CODE=$?
 
 kubectl wait crd/applications.app.k8s.io --for condition=established --timeout=60s || EXIT_CODE=$?

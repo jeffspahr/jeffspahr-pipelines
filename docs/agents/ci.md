@@ -950,3 +950,7 @@ index inspection and its source resolution during promotion. Each lookup gets
 at most three retries (after 1, 2, and 4 seconds). Missing digests still fail
 after exhaustion; other errors, tag lookups, and validation failures are not
 retried.
+
+### Fork timing experiment
+
+The API image shares module resolution between the Go build and sample compiler. Upgrade jobs import verified candidate images during pinned deployment and require both before verification. E2E jobs use a two-second Argo requeue interval in the runner checkout and run namespace isolation alongside the applicable artifact proxy check. Keep all readiness probes, evidence and matrix entries.

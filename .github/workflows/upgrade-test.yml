@@ -201,26 +201,6 @@ jobs:
           kind load docker-image --name "$CLUSTER_NAME" kfp-api-server:mlmd-rehearsal
           BUILD
 
-      - name: Deploy pinned KFP 2.18.0
-        run: |
-          release=555bfa60a70da88c594960bdacfd78fa7c061043
-          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$release"
-          kubectl wait crd/applications.app.k8s.io --for=condition=Established --timeout=60s
-          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/env/platform-agnostic?ref=$release"
-          kubectl -n kubeflow rollout status deployment/mysql --timeout=240s
-          # The pinned MySQL deployment has no readiness probe.
-          source .github/resources/scripts/mlmd-upgrade-helpers.sh
-          wait_for_mysql_tcp kubeflow deployment/mysql 240
-          kubectl -n kubeflow rollout status deployment/ml-pipeline --timeout=240s
-
-      - name: Install Istio for the maintenance ingress test
-        if: matrix.scenario == 'clean' && (inputs.mlmd_scale_executions == '' || inputs.mlmd_scale_executions == 'disabled')
-        run: |
-          source .github/resources/scripts/ci-istio.sh
-          apply_ci_istio
-          kubectl -n istio-system rollout status deployment/istiod --timeout=300s
-          kubectl -n istio-system rollout status deployment/istio-ingressgateway --timeout=300s
-
       - name: Download and verify the target images
         id: target-images
         uses: ./.github/actions/shared-ci-images
@@ -243,6 +223,9 @@ jobs:
             --arg run_attempt "$IMAGE_PRODUCER_ATTEMPT" --arg artifact_ids "$IMAGE_ARTIFACT_IDS" \
             '{repository: $repository, run_id: $run_id, run_attempt: $run_attempt, artifact_ids: $artifact_ids}' \
             > "$evidence/image-provenance.json"
+          # Candidate tags are independent of the pinned release.
+          nohup bash -euo pipefail > "$RUNNER_TEMP/target-import.log" 2>&1 <<'IMPORT' &
+          trap 'echo $? > "$RUNNER_TEMP/target-import.tmp"; mv "$RUNNER_TEMP/target-import.tmp" "$RUNNER_TEMP/target-import.status"' EXIT
           docker load -i "$RUNNER_TEMP/upgrade-images/apiserver/apiserver.tar"
           docker tag kind-registry:5000/apiserver:latest kfp-api-server:upgrade-ci
           kind load docker-image --name "$CLUSTER_NAME" kfp-api-server:upgrade-ci
@@ -255,11 +238,35 @@ jobs:
             docker tag "kind-registry:5000/$app:latest" "kind-registry:5000/$app:ci"
             kind load docker-image --name "$CLUSTER_NAME" "kind-registry:5000/$app:ci"
           done
+          touch "$RUNNER_TEMP/target-loaded"
+          IMPORT
+
+      - name: Deploy pinned KFP 2.18.0
+        run: |
+          release=555bfa60a70da88c594960bdacfd78fa7c061043
+          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$release"
+          kubectl wait crd/applications.app.k8s.io --for=condition=Established --timeout=60s
+          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/env/platform-agnostic?ref=$release"
+          kubectl -n kubeflow rollout status deployment/mysql --timeout=240s
+          # The pinned MySQL deployment has no readiness probe.
+          source .github/resources/scripts/mlmd-upgrade-helpers.sh
+          wait_for_mysql_tcp kubeflow deployment/mysql 240
+          kubectl -n kubeflow rollout status deployment/ml-pipeline --timeout=240s
+
+      - name: Install Istio for the maintenance ingress test
+        if: matrix.scenario == 'clean' && (inputs.mlmd_scale_executions == '' || inputs.mlmd_scale_executions == 'disabled')
+        run: |
+          source .github/resources/scripts/ci-istio.sh
+          apply_ci_istio
+          kubectl -n istio-system rollout status deployment/istiod --timeout=300s
+          kubectl -n istio-system rollout status deployment/istio-ingressgateway --timeout=300s
 
       - name: Join migration builds and verify status
         shell: bash
         run: |
-          touch "$RUNNER_TEMP/target-loaded"
+          timeout 900 bash -c 'until test -f "$RUNNER_TEMP/target-import.status"; do sleep 1; done'
+          cat "$RUNNER_TEMP/target-import.log"
+          grep -qx 0 "$RUNNER_TEMP/target-import.status"
           failed=0
           for build in release-build rehearsal-build; do
             if ! timeout 900 bash -c 'until test -f "$1"; do sleep 1; done' bash "$RUNNER_TEMP/$build.status" ||
