@@ -76,17 +76,60 @@ func TerminatePipelineRun(client *api_server.RunClient, runID string) {
 	}
 }
 
+// LightweightRunPolling selects the benchmark arm. Only state predicates may
+// omit the task view. Assertions on the run and its tasks still use FULL.
+const LightweightRunPolling = false
+
+// PollTiming only records durations and counters, never run identifiers or payloads.
+type PollTiming struct {
+	start               time.Time
+	calls, full, errors int
+	requests, checks    time.Duration
+}
+
+func StartPollTiming() *PollTiming {
+	return &PollTiming{start: time.Now()}
+}
+
+func (p *PollTiming) Observe(start time.Time, full bool, err error) {
+	p.requests += time.Since(start)
+	p.calls++
+	if full {
+		p.full++
+	}
+	if err != nil {
+		p.errors++
+	}
+}
+
+func (p *PollTiming) Report(kind string) {
+	elapsed := time.Since(p.start)
+	logger.Log("KFP_POLL kind=%s calls=%d full=%d errors=%d request_us=%d check_us=%d elapsed_us=%d", kind, p.calls, p.full, p.errors, p.requests.Microseconds(), p.checks.Microseconds(), elapsed.Microseconds())
+}
+
 func GetPipelineRun(runClient *api_server.RunClient, pipelineRunID *string) *run_model.V2Run {
+	return getPipelineRun(runClient, pipelineRunID, nil)
+}
+
+func getPipelineRun(runClient *api_server.RunClient, pipelineRunID *string, timing *PollTiming) *run_model.V2Run {
 	logger.Log("Get a pipeline run with id=%s", *pipelineRunID)
+	var view *string
+	if timing == nil || !LightweightRunPolling {
+		view = strPTR("FULL")
+	}
 	var (
 		pipelineRun *run_model.V2Run
 		runError    error
 	)
 	for attempt := 1; attempt <= 3; attempt++ {
+		start := time.Now()
 		pipelineRun, runError = runClient.Get(&run_params.RunServiceGetRunParams{
 			RunID: *pipelineRunID,
-			View:  strPTR("FULL"),
+			View:  view,
 		})
+		if timing != nil {
+			timing.Observe(start, view != nil, runError)
+		}
 		if runError == nil {
 			break
 		}
@@ -108,8 +151,10 @@ func WaitForRunToBeInState(runClient *api_server.RunClient, pipelineRunID *strin
 	deadline := time.Now().Add(maxTimeToWait * time.Second)
 	ticker := time.NewTicker(pollTime * time.Second)
 	defer ticker.Stop()
+	timing := StartPollTiming()
+	defer timing.Report("state")
 	for {
-		currentPipelineRunState := GetPipelineRun(runClient, pipelineRunID).State
+		currentPipelineRunState := getPipelineRun(runClient, pipelineRunID, timing).State
 		if currentPipelineRunState != nil {
 			if slices.Contains(expectedStates, *currentPipelineRunState) {
 				logger.Log("Pipeline run with id=%s reached expected state %s", *pipelineRunID, *currentPipelineRunState)
@@ -117,7 +162,10 @@ func WaitForRunToBeInState(runClient *api_server.RunClient, pipelineRunID *strin
 			}
 		}
 		for _, check := range checks {
-			if err := check(); err != nil {
+			start := time.Now()
+			err := check()
+			timing.checks += time.Since(start)
+			if err != nil {
 				ginkgo.Fail(fmt.Sprintf("Pipeline run with id=%s: %v", *pipelineRunID, err), 1)
 				return
 			}

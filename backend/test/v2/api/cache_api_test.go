@@ -73,9 +73,12 @@ var _ = Describe("Pipeline cache reuse >", SpecPriority(1), Label(constants.APIS
 		})
 		var runs []*run_model.V2beta1Run
 		sortBy := "created_at asc"
+		timing := testutil.StartPollTiming()
 		Eventually(func(g Gomega) {
 			var err error
+			start := time.Now()
 			runs, err = runClient.ListAll(&runparams.RunServiceListRunsParams{ExperimentID: &experiment.ExperimentID, SortBy: &sortBy}, 100)
+			timing.Observe(start, false, err)
 			g.Expect(err).NotTo(HaveOccurred())
 			g.Expect(len(runs)).To(BeNumerically(">=", 2))
 			for _, run := range runs[:2] {
@@ -83,6 +86,7 @@ var _ = Describe("Pipeline cache reuse >", SpecPriority(1), Label(constants.APIS
 				g.Expect(run.State).To(Equal(run_model.V2beta1RuntimeStateSUCCEEDED.Pointer()))
 			}
 		}, 6*time.Minute, 5*time.Second).Should(Succeed())
+		timing.Report("recurring")
 		expectCacheTask(runs[0].RunID, "comp", run_model.PipelineTaskTaskStateSUCCEEDED)
 		expectCacheTask(runs[1].RunID, "comp", run_model.PipelineTaskTaskStateCACHED)
 	})
@@ -119,8 +123,22 @@ func cachePipelineFixture(name string) string {
 
 func expectCacheTask(runID, taskName string, state run_model.PipelineTaskTaskState) {
 	full := string(run_model.V2beta1GetRunRequestViewModeFULL)
+	timing := testutil.StartPollTiming()
+	defer timing.Report("cache")
+	needTasks := !testutil.LightweightRunPolling
 	Eventually(func(g Gomega) {
+		if !needTasks {
+			start := time.Now()
+			status, err := runClient.Get(&runparams.RunServiceGetRunParams{RunID: runID})
+			timing.Observe(start, false, err)
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(status).NotTo(BeNil())
+			g.Expect(status.State).To(Equal(run_model.V2beta1RuntimeStateSUCCEEDED.Pointer()))
+			needTasks = true
+		}
+		start := time.Now()
 		run, err := runClient.Get(&runparams.RunServiceGetRunParams{RunID: runID, View: &full})
+		timing.Observe(start, true, err)
 		g.Expect(err).NotTo(HaveOccurred())
 		g.Expect(run).NotTo(BeNil())
 		g.Expect(run.State).To(Equal(run_model.V2beta1RuntimeStateSUCCEEDED.Pointer()))
