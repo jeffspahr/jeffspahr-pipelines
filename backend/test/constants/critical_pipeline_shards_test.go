@@ -52,3 +52,20 @@ func TestE2eCriticalShardForPipelineDefaultsToShardB(t *testing.T) {
 		t.Fatalf("new pipeline assigned to %q, want %q", got, E2eCriticalShardB)
 	}
 }
+
+func TestNestedShardCoverage(t *testing.T) {
+	files, err := filepath.Glob("../../../test_data/sdk_compiled_pipelines/valid/parallel_and_nested/*.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, file := range files {
+		counts[E2eNestedShardForPipeline(filepath.Base(file))]++
+	}
+	if counts["E2EParallelNestedShardA"] != 5 || counts["E2EParallelNestedShardB"] != 6 || len(counts) != 2 {
+		t.Fatalf("unexpected nested partition: %v", counts)
+	}
+	if E2eNestedShardForPipeline("new.yaml") != "E2EParallelNestedShardB" {
+		t.Fatal("new nested fixture dropped")
+	}
+}

@@ -44,3 +44,15 @@ func E2eCriticalShardForPipeline(pipelineFile string) string {
 	}
 	return E2eCriticalShardB
 }
+
+// E2eNestedShardForPipeline splits the nested cases by measured runtime.
+// New fixtures run in B until the next rebalance.
+func E2eNestedShardForPipeline(file string) string {
+	switch file {
+	case "pipeline_in_pipeline_loaded_from_yaml.yaml", "loop_consume_upstream.yaml",
+		"pipeline_with_loops.yaml", "parallel_for_mount_pvc.yaml", "pipeline_in_pipeline.yaml":
+		return "E2EParallelNestedShardA"
+	default:
+		return "E2EParallelNestedShardB"
+	}
+}

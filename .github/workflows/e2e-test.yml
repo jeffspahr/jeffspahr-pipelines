@@ -129,13 +129,17 @@ jobs:
         proxy: [ "false" ]
         # Automatic runs split the dominant Critical suite across two Kind
         # runners. Manual dispatch retains the historical unsharded labels.
-        test_label: ${{ fromJSON((github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/')) && '["E2ECritical", "E2EEssential", "E2EParallelNested"]' || '["E2ECriticalShardA", "E2ECriticalShardB", "E2EEssential", "E2EParallelNested"]') }}
+        test_label: ${{ fromJSON((github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/')) && '["E2ECritical", "E2EEssential", "E2EParallelNested"]' || '["E2ECriticalShardA", "E2ECriticalShardB", "E2EEssential", "E2EParallelNestedShardA", "E2EParallelNestedShardB"]') }}
         pod_to_pod_tls_enabled: [ "false" ]
         include:
           - k8s_version: "v1.33.12"
             cache_enabled: "false"
             argo_version: "v4.0.13"
-            test_label: "E2ECritical"
+            test_label: "E2ECriticalPartA"
+          - k8s_version: "v1.33.12"
+            cache_enabled: "false"
+            argo_version: "v4.0.13"
+            test_label: "E2ECriticalPartB"
           - k8s_version: "v1.36.1"
             cache_enabled: "false"
             proxy: "true"
@@ -146,7 +150,11 @@ jobs:
           - k8s_version: "v1.36.1"
             cache_enabled: "true"
             pod_to_pod_tls_enabled: "true"
-            test_label: "E2ECritical"
+            test_label: "E2ECriticalPartA"
+          - k8s_version: "v1.36.1"
+            cache_enabled: "true"
+            pod_to_pod_tls_enabled: "true"
+            test_label: "E2ECriticalPartB"
           # Schedule-only NVIDIA GPU lane (Kind + Fake GPU Operator fake backend).
           - k8s_version: "v1.36.1"
             cache_enabled: "true"
@@ -171,7 +179,14 @@ jobs:
             proxy: "false"
             pod_to_pod_tls_enabled: "false"
             db_type: "pgx"
-            test_label: "E2ECritical"
+            test_label: "E2ECriticalPartA"
+          - k8s_version: "v1.36.1"
+            cache_enabled: "true"
+            argo_version: "v4.1.7"
+            proxy: "false"
+            pod_to_pod_tls_enabled: "false"
+            db_type: "pgx"
+            test_label: "E2ECriticalPartB"
       fail-fast: false
     name: End to End ${{ matrix.test_label}} Tests - K8s ${{ matrix.k8s_version }} cacheEnabled=${{ matrix.cache_enabled }} argoVersion=${{ matrix.argo_version}} proxy=${{ matrix.proxy}} pod_to_pod_tls_enabled=${{ matrix.pod_to_pod_tls_enabled }} dbType=${{ matrix.db_type }}
     steps:
@@ -290,6 +305,12 @@ jobs:
           elif [ "$TEST_LABEL" == "E2ECriticalShardA" ] || [ "$TEST_LABEL" == "E2ECriticalShardB" ]; then
             NUMBER_OF_NODES=12
             TEST_LABEL="E2ECritical && $TEST_LABEL"
+          elif [[ "$TEST_LABEL" == E2ECriticalPart[AB] ]]; then
+            NUMBER_OF_NODES=10
+            TEST_LABEL="E2ECritical && E2ECriticalShard${TEST_LABEL: -1}"
+          elif [[ "$TEST_LABEL" == E2EParallelNestedShard[AB] ]]; then
+            NUMBER_OF_NODES=3
+            TEST_LABEL="E2EParallelNested && $TEST_LABEL"
           elif [ "$TEST_LABEL" == "E2ECritical" ] || [ "$TEST_LABEL" == "E2EEssential" ]; then
             NUMBER_OF_NODES=12
           elif [ "$TEST_LABEL" == "E2EParallelNested" ]; then
