@@ -954,3 +954,4 @@ retried.
 ### Fork timing experiment
 
 The API image shares module resolution between the Go build and sample compiler. Upgrade jobs import verified candidate images during pinned deployment and require both before verification. E2E jobs use a two-second Argo requeue interval in the runner checkout and run namespace isolation alongside the applicable artifact proxy check. Keep all readiness probes, evidence and matrix entries.
+The follow-up starts the pinned release while waiting for the bundle and omits DWARF data only in the shared API image. The release image keeps its standard compiler settings.

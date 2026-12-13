@@ -169,12 +169,20 @@ kubectl() {
 timeout() { shift 3; "$@"; }
 sleep() { SECONDS=$((SECONDS + 500)); }
 """
+        join = next(
+            step['run']
+            for step in workflow['jobs']['upgrade-test']['steps']
+            if step['name'] == 'Require pinned KFP readiness'
+        )
+        # Exercise the same background process and status check as the runner.
+        mocks += 'export -f kubectl timeout sleep\n'
+        command = mocks + deploy + '\nwait "$!" || true\nunset -f timeout\n' + join
         for reply in ('0', '1'):
-            with self.subTest(reply=reply):
+            with self.subTest(reply=reply), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
-                    ['bash', '-eo', 'pipefail', '-c', mocks + deploy],
+                    ['bash', '-eo', 'pipefail', '-c', command],
                     cwd=ROOT,
-                    env={**os.environ, 'SQL_RESULT': reply},
+                    env={**os.environ, 'SQL_RESULT': reply, 'RUNNER_TEMP': tmp},
                     capture_output=True,
                     text=True,
                     timeout=10,
@@ -184,7 +192,7 @@ sleep() { SECONDS=$((SECONDS + 500)); }
                     reply == '1', result.returncode == 0, result.stderr
                 )
                 if reply == '0':
-                    self.assertIn('MySQL did not accept', result.stderr)
+                    self.assertIn('MySQL did not accept', result.stdout)
 
     def test_upgrade_failure_retains_mysql_diagnostics(self) -> None:
         workflow = yaml.safe_load(

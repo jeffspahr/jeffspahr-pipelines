@@ -315,6 +315,7 @@ jobs:
           cache-to: ${{ env.IMAGE_CACHE_TO }}
           build-args: |
             NODE_VERSION=${{ steps.frontend_node.outputs.version }}
+            CI_GOFLAGS=${{ inputs.shared && matrix.image == 'apiserver' && '-gcflags=all=-dwarf=false -ldflags=-w' || '' }}
           tags: |
             ${{ env.REGISTRY }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
             ${{ env.REGISTRY }}/${{ matrix.image }}:ci
@@ -340,6 +341,7 @@ jobs:
           no-cache: true
           build-args: |
             NODE_VERSION=${{ steps.frontend_node.outputs.version }}
+            CI_GOFLAGS=${{ inputs.shared && matrix.image == 'apiserver' && '-gcflags=all=-dwarf=false -ldflags=-w' || '' }}
           tags: |
             ${{ env.REGISTRY }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
             ${{ env.REGISTRY }}/${{ matrix.image }}:ci

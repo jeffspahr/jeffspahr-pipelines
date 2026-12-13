@@ -30,9 +30,10 @@ RUN go list -mod=readonly -m -f '{{.Version}}' github.com/argoproj/argo-workflow
 
 # Compile samples and Go binaries independently after module resolution.
 FROM builder AS binaries
+ARG CI_GOFLAGS=""
 COPY . .
-RUN GO111MODULE=on go build -buildvcs=true -mod=readonly -o /bin/apiserver ./backend/src/apiserver
-RUN GO111MODULE=on go build -buildvcs=true -mod=readonly -o /bin/mlmd-migrate ./backend/src/apiserver/migration/mlmd/cmd/mlmd-migrate
+RUN GOFLAGS="$CI_GOFLAGS" GO111MODULE=on go build -buildvcs=true -mod=readonly -o /bin/apiserver ./backend/src/apiserver
+RUN GOFLAGS="$CI_GOFLAGS" GO111MODULE=on go build -buildvcs=true -mod=readonly -o /bin/mlmd-migrate ./backend/src/apiserver/migration/mlmd/cmd/mlmd-migrate
 
 # 2. Compile preloaded pipeline samples
 FROM python:3.15-slim AS compiler

@@ -201,6 +201,21 @@ jobs:
           kind load docker-image --name "$CLUSTER_NAME" kfp-api-server:mlmd-rehearsal
           BUILD
 
+      - name: Deploy pinned KFP 2.18.0
+        run: |
+          nohup bash -eo pipefail > "$RUNNER_TEMP/pinned.log" 2>&1 <<'PINNED' &
+          trap 'echo $? > "$RUNNER_TEMP/pinned.tmp"; mv "$RUNNER_TEMP/pinned.tmp" "$RUNNER_TEMP/pinned.status"' EXIT
+          release=555bfa60a70da88c594960bdacfd78fa7c061043
+          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$release"
+          kubectl wait crd/applications.app.k8s.io --for=condition=Established --timeout=60s
+          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/env/platform-agnostic?ref=$release"
+          kubectl -n kubeflow rollout status deployment/mysql --timeout=240s
+          # The pinned MySQL deployment has no readiness probe.
+          source .github/resources/scripts/mlmd-upgrade-helpers.sh
+          wait_for_mysql_tcp kubeflow deployment/mysql 240
+          kubectl -n kubeflow rollout status deployment/ml-pipeline --timeout=240s
+          PINNED
+
       - name: Download and verify the target images
         id: target-images
         uses: ./.github/actions/shared-ci-images
@@ -241,17 +256,11 @@ jobs:
           touch "$RUNNER_TEMP/target-loaded"
           IMPORT
 
-      - name: Deploy pinned KFP 2.18.0
+      - name: Require pinned KFP readiness
         run: |
-          release=555bfa60a70da88c594960bdacfd78fa7c061043
-          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$release"
-          kubectl wait crd/applications.app.k8s.io --for=condition=Established --timeout=60s
-          kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/env/platform-agnostic?ref=$release"
-          kubectl -n kubeflow rollout status deployment/mysql --timeout=240s
-          # The pinned MySQL deployment has no readiness probe.
-          source .github/resources/scripts/mlmd-upgrade-helpers.sh
-          wait_for_mysql_tcp kubeflow deployment/mysql 240
-          kubectl -n kubeflow rollout status deployment/ml-pipeline --timeout=240s
+          timeout 900 bash -c 'until test -f "$RUNNER_TEMP/pinned.status"; do sleep 1; done'
+          cat "$RUNNER_TEMP/pinned.log"
+          grep -qx 0 "$RUNNER_TEMP/pinned.status"
 
       - name: Install Istio for the maintenance ingress test
         if: matrix.scenario == 'clean' && (inputs.mlmd_scale_executions == '' || inputs.mlmd_scale_executions == 'disabled')
