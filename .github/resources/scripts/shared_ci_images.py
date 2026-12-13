@@ -1747,10 +1747,11 @@ def main():
             )
             write_json(args.state, state)
             if args.complete_runtime:
-                require(args.kind == 'all', 'Expected all upgrade images')
+                require(args.kind in ('all', 'images'), 'Expected complete branch images')
                 original = state['sets']['runtime']
                 state = resolve(
-                    api, identity, args.architecture, 'all', args.state, require_bundle=True
+                    api, identity, args.architecture, 'all', args.state,
+                    poll=30 if args.kind == 'images' else 10, require_bundle=True
                 )
                 require(state['sets']['runtime'] == original, 'Runtime artifact changed')
             emit_outputs(args.output, state, args.kind)

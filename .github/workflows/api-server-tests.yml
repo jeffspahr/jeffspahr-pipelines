@@ -102,6 +102,8 @@ jobs:
       actions: read
       contents: read
     uses: ./.github/workflows/shared-ci-images-ready.yml
+    with:
+      runtime_first: true
 
   api-test-versions:
     needs: image-artifacts-ready
@@ -112,6 +114,7 @@ jobs:
       actions: read
       contents: read
     strategy:
+      max-parallel: ${{ github.repository == 'jeffspahr/jeffspahr-pipelines' && 2 || 75 }}
       fail-fast: false
       matrix:
         api_version: ["v2", "v2beta1"]
@@ -140,6 +143,7 @@ jobs:
           KFP_API_FIXTURES: "true"
           KFP_PREPARE_CACHE_FIXTURES: 'false'
         with:
+          runtime_first: 'true'
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           pipeline_store: database
           cache_enabled: 'true'
@@ -170,6 +174,7 @@ jobs:
       actions: read
       contents: read
     strategy:
+      max-parallel: ${{ github.repository == 'jeffspahr/jeffspahr-pipelines' && 3 || 75 }}
       matrix:
         k8s_version: [ "v1.36.1" ]
         cache_enabled: [ "true", "false" ]
@@ -232,6 +237,7 @@ jobs:
         id: deploy
         if: ${{ steps.create-cluster.outcome == 'success' }}
         with:
+          runtime_first: 'true'
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           pipeline_store: ${{ matrix.pipeline_store }}
           cache_enabled: ${{ matrix.cache_enabled }}
@@ -331,6 +337,7 @@ jobs:
       actions: read
       contents: read
     strategy:
+      max-parallel: ${{ github.repository == 'jeffspahr/jeffspahr-pipelines' && 3 || 75 }}
       matrix:
         k8s_version: [ "v1.36.1", "v1.33.12" ]
         cache_enabled: [ "true" ]
@@ -368,6 +375,7 @@ jobs:
         id: deploy
         if: ${{ steps.create-cluster.outcome == 'success' }}
         with:
+          runtime_first: 'true'
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           pipeline_store: ${{ matrix.pipeline_store }}
           cache_enabled: ${{ matrix.cache_enabled }}
@@ -418,6 +426,7 @@ jobs:
       actions: read
       contents: read
     strategy:
+      max-parallel: ${{ github.repository == 'jeffspahr/jeffspahr-pipelines' && 2 || 75 }}
       matrix:
         k8s_version: [ "v1.36.1" ]
         multi_user: [ "true" ]
@@ -467,6 +476,7 @@ jobs:
         id: deploy
         if: ${{ steps.create-cluster.outcome == 'success' }}
         with:
+          runtime_first: 'true'
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           cache_enabled: ${{ matrix.cache_enabled }}
           multi_user: ${{ matrix.multi_user }}

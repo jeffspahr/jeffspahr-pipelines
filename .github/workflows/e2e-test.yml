@@ -114,6 +114,8 @@ jobs:
       actions: read
       contents: read
     uses: ./.github/workflows/shared-ci-images-ready.yml
+    with:
+      runtime_first: true
 
   end-to-end-scenario-tests:
     needs: image-artifacts-ready
@@ -122,6 +124,7 @@ jobs:
       actions: read
       contents: read
     strategy:
+      max-parallel: ${{ github.repository == 'jeffspahr/jeffspahr-pipelines' && 4 || 75 }}
       matrix:
         k8s_version: ["v1.36.1"]
         cache_enabled: ["true", "false"]
@@ -244,6 +247,7 @@ jobs:
         if: ${{ steps.create-cluster.outcome == 'success' && steps.install-dra-driver.outcome != 'failure' }}
         id: deploy
         with:
+          runtime_first: 'true'
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           proxy: ${{ matrix.proxy }}
           cache_enabled: ${{ matrix.cache_enabled }}
@@ -355,6 +359,7 @@ jobs:
       - name: Deploy KFP
         uses: ./.github/actions/deploy
         with:
+          runtime_first: 'true'
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           cache_enabled: "false"
           argo_version: "v4.1.7"
@@ -380,6 +385,7 @@ jobs:
       actions: read
       contents: read
     strategy:
+      max-parallel: ${{ github.repository == 'jeffspahr/jeffspahr-pipelines' && 2 || 75 }}
       matrix:
         k8s_version: ["v1.36.1"]
         cache_enabled: ["true", "false"]
@@ -419,6 +425,7 @@ jobs:
         if: ${{ steps.create-cluster.outcome == 'success' }}
         id: deploy
         with:
+          runtime_first: 'true'
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           cache_enabled: ${{ matrix.cache_enabled }}
           multi_user: "true"
@@ -501,6 +508,7 @@ jobs:
       actions: read
       contents: read
     strategy:
+      max-parallel: ${{ github.repository == 'jeffspahr/jeffspahr-pipelines' && 2 || 75 }}
       matrix:
         k8s_version: [ "v1.36.1" ]
         cache_enabled: [ "true", "false" ]
@@ -559,6 +567,7 @@ jobs:
         if: ${{ steps.create-cluster.outcome == 'success' }}
         id: deploy
         with:
+          runtime_first: 'true'
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           cache_enabled: ${{ matrix.cache_enabled }}
           argo_version: ${{ matrix.argo_version }}

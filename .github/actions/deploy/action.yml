@@ -2,6 +2,9 @@ name: "Set up KFP on KinD"
 description: "Step to start and configure KFP on Kind"
 
 inputs:
+  runtime_first:
+    description: Prepare the cluster with pinned runtime images before resolving the branch bundle
+    default: 'false'
   image_ready_state:
     description: Validated state from this workflow's shared image readiness job
     default: ''
@@ -114,13 +117,29 @@ runs:
         IMAGE_DIRECTORY: ${{ inputs.image_path }}/runtime-base-images
       run: bash .github/resources/scripts/stage-runtime-image-cache.sh
 
-    # Validate both sets against one fresh producer snapshot before any image load.
+    - name: Verify the pinned runtime archive on cache miss
+      if: ${{ inputs.runtime_first == 'true' && steps.runtime-image-cache-files.outputs.ready != 'true' }}
+      uses: ./.github/actions/shared-ci-images
+      with:
+        ready-state: ${{ inputs.image_ready_state }}
+        kind: runtime
+        architecture: amd64
+        layout: flat
+        path: "${{ inputs.image_path }}/runtime-base-images"
+
+    - name: Start verified runtime import before the branch bundle
+      if: ${{ inputs.runtime_first == 'true' }}
+      shell: bash
+      run: |
+        bash .github/resources/scripts/start-runtime-import.sh "${{ inputs.image_path }}" "${{ inputs.cluster_name }}"
+
     - name: Download and verify shared images
       id: shared-images
       uses: ./.github/actions/shared-ci-images
       with:
         ready-state: ${{ inputs.image_ready_state }}
-        kind: ${{ steps.runtime-image-cache-files.outputs.ready == 'true' && 'images' || 'all' }}
+        runtime_first: ${{ inputs.runtime_first }}
+        kind: ${{ (inputs.runtime_first == 'true' || steps.runtime-image-cache-files.outputs.ready == 'true') && 'images' || 'all' }}
         architecture: amd64
         layout: nested
         path: "${{ inputs.image_path }}"
@@ -154,24 +173,10 @@ runs:
         PYTHON
 
     - name: Load Runtime Base Images Into Kind
+      if: ${{ inputs.runtime_first != 'true' }}
       shell: bash
       run: |
-        # The runtime archive is already checksum-verified. Import it alongside
-        # one other Kind archive and require both imports before deployment.
-        nohup bash -euo pipefail > "$RUNNER_TEMP/runtime-load.log" 2>&1 <<'LOAD' &
-        trap 'echo $? > "$RUNNER_TEMP/runtime-load.status.tmp"; mv "$RUNNER_TEMP/runtime-load.status.tmp" "$RUNNER_TEMP/runtime-load.status"' EXIT
-
-        RUNTIME_BASE_IMAGE_ARCHIVE="${{ inputs.image_path }}/runtime-base-images/runtime-base-images.tar"
-
-        if [[ ! -f "${RUNTIME_BASE_IMAGE_ARCHIVE}" ]]; then
-          echo "::error::Runtime base image archive not found at ${RUNTIME_BASE_IMAGE_ARCHIVE}; check the runtime image producer."
-          exit 1
-        fi
-        source .github/resources/scripts/helper-functions.sh
-        retry 3 10 kind --name "${{ inputs.cluster_name }}" load image-archive "${RUNTIME_BASE_IMAGE_ARCHIVE}"
-        verify_runtime_base_images_in_kind .github/resources/runtime-base-images.txt "${{ inputs.cluster_name }}"
-        rm "${RUNTIME_BASE_IMAGE_ARCHIVE}"
-        LOAD
+        bash .github/resources/scripts/start-runtime-import.sh "${{ inputs.image_path }}" "${{ inputs.cluster_name }}"
 
     - name: Load Modelcar Fixture Into Kind
       if: ${{ inputs.load_modelcar_fixture == 'true' }}
@@ -188,6 +193,44 @@ runs:
         retry 3 10 kind --name "${{ inputs.cluster_name }}" \
           load image-archive "${MODELCAR_IMAGE_ARCHIVE}"
         rm "${MODELCAR_IMAGE_ARCHIVE}"
+
+    - name: Load Driver and Launcher Images Into Kind
+      shell: bash
+      run: |
+        nohup bash -eo pipefail > "$RUNNER_TEMP/driver-load.log" 2>&1 <<'LOAD' &
+        trap 'echo $? > "$RUNNER_TEMP/driver-load.tmp"; mv "$RUNNER_TEMP/driver-load.tmp" "$RUNNER_TEMP/driver-load.status"' EXIT
+        # Runtime-generated workflow pods inherit these refs from the API server
+        # environment. Tagging them away from `latest` makes Kubernetes default
+        # them to IfNotPresent, so they can also be loaded directly into Kind.
+        source .github/resources/scripts/ci-image-artifacts.sh
+        for app in "${RUNTIME_IMAGE_ARTIFACTS[@]}"; do
+          docker image load -i "${{ inputs.image_path }}/$app/$app.tar"
+          docker tag "${{ inputs.image_registry }}/$app:${{ inputs.image_tag }}" "${{ inputs.image_registry }}/$app:ci"
+          kind --name "${{ inputs.cluster_name }}" load docker-image "${{ inputs.image_registry }}/$app:ci"
+          rm "${{ inputs.image_path }}/$app/$app.tar"
+          docker image rm "${{ inputs.image_registry }}/$app:${{ inputs.image_tag }}"
+          docker image rm "${{ inputs.image_registry }}/$app:ci"
+        done
+        LOAD
+
+    - name: Set up uv for pod readiness
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: false
+
+    - name: Create pod readiness environment
+      id: readiness-env
+      shell: bash
+      run: |
+        venv=$(mktemp -d "$RUNNER_TEMP/kfp-readiness.XXXXXX")
+        uv venv --managed-python --python 3.12 --seed "$venv"
+        echo "python=$venv/bin/python" >> "$GITHUB_OUTPUT"
+        export READINESS_PYTHON="$venv/bin/python"
+        nohup bash -e -o pipefail > "$RUNNER_TEMP/readiness-install.log" 2>&1 <<'PIP' &
+        trap 'echo $? > "$RUNNER_TEMP/readiness-install.tmp"; mv "$RUNNER_TEMP/readiness-install.tmp" "$RUNNER_TEMP/readiness-install.status"' EXIT
+        source .github/resources/scripts/helper-functions.sh
+        install_readiness_dependencies "$READINESS_PYTHON"
+        PIP
 
     - name: Load Control Plane Images Into Kind
       shell: bash
@@ -210,21 +253,12 @@ runs:
         cat "$RUNNER_TEMP/runtime-load.log"
         grep -qx 0 "$RUNNER_TEMP/runtime-load.status"
 
-    - name: Load Driver and Launcher Images Into Kind
+    - name: Require successful driver and launcher imports
       shell: bash
       run: |
-        # Runtime-generated workflow pods inherit these refs from the API server
-        # environment. Tagging them away from `latest` makes Kubernetes default
-        # them to IfNotPresent, so they can also be loaded directly into Kind.
-        source .github/resources/scripts/ci-image-artifacts.sh
-        for app in "${RUNTIME_IMAGE_ARTIFACTS[@]}"; do
-          docker image load -i "${{ inputs.image_path }}/$app/$app.tar"
-          docker tag "${{ inputs.image_registry }}/$app:${{ inputs.image_tag }}" "${{ inputs.image_registry }}/$app:ci"
-          kind --name "${{ inputs.cluster_name }}" load docker-image "${{ inputs.image_registry }}/$app:ci"
-          rm "${{ inputs.image_path }}/$app/$app.tar"
-          docker image rm "${{ inputs.image_registry }}/$app:${{ inputs.image_tag }}"
-          docker image rm "${{ inputs.image_registry }}/$app:ci"
-        done
+        timeout 600 bash -c 'until test -f "$RUNNER_TEMP/driver-load.status"; do sleep 1; done'
+        cat "$RUNNER_TEMP/driver-load.log"
+        grep -qx 0 "$RUNNER_TEMP/driver-load.status"
 
     - name: Prepare offline cache images during rollout
       if: ${{ env.KFP_PREPARE_CACHE_FIXTURES == 'true' }}
@@ -311,18 +345,13 @@ runs:
 
         echo "ARGS=$ARGS" >> "$GITHUB_OUTPUT"
 
-    - name: Set up uv for pod readiness
-      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      with:
-        enable-cache: false
-
-    - name: Create pod readiness environment
-      id: readiness-env
+    - name: Join readiness installation
       shell: bash
       run: |
-        venv=$(mktemp -d "$RUNNER_TEMP/kfp-readiness.XXXXXX")
-        uv venv --managed-python --python 3.12 --seed "$venv"
-        echo "python=$venv/bin/python" >> "$GITHUB_OUTPUT"
+        timeout 300 bash -c 'until test -f "$RUNNER_TEMP/readiness-install.status"; do sleep 1; done'
+        if ! grep -qx 0 "$RUNNER_TEMP/readiness-install.status"; then
+          echo "::warning::Readiness preinstall failed. Deployment will retry the installation."
+        fi
 
     - name: Join cluster prerequisites
       id: prerequisites

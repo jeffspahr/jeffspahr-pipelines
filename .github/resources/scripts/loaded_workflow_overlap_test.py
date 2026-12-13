@@ -111,8 +111,11 @@ class LoadedWorkflowOverlapTest(unittest.TestCase):
             for step in steps
             if step.get('uses') == './.github/actions/shared-ci-images'
         ]
-        self.assertEqual(len(downloads), 2)
-        download, tensorboard_download = downloads
+        self.assertEqual(len(downloads), 3)
+        runtime_download, download, tensorboard_download = downloads
+        self.assertEqual(runtime_download['with']['kind'], 'runtime')
+        self.assertEqual(runtime_download['with']['layout'], 'flat')
+        self.assertEqual(download['with']['runtime_first'], '${{ inputs.runtime_first }}')
         self.assertEqual(tensorboard_download['with']['kind'], 'tensorboard')
         self.assertEqual(
             tensorboard_download['if'],
@@ -121,7 +124,7 @@ class LoadedWorkflowOverlapTest(unittest.TestCase):
         self.assertEqual(tensorboard_download['with']['layout'], 'flat')
         self.assertEqual(
             download['with']['kind'],
-            "${{ steps.runtime-image-cache-files.outputs.ready == 'true' && 'images' || 'all' }}",
+            "${{ (inputs.runtime_first == 'true' || steps.runtime-image-cache-files.outputs.ready == 'true') && 'images' || 'all' }}",
         )
         self.assertEqual(download['with']['layout'], 'nested')
         self.assertEqual(download['with']['architecture'], 'amd64')
@@ -165,8 +168,15 @@ class LoadedWorkflowOverlapTest(unittest.TestCase):
             for step in steps
             if step.get('name') == 'Load Modelcar Fixture Into Kind'
         )
-        self.assertNotIn('if', runtime_load)
-        self.assertIn('verify_runtime_base_images_in_kind', runtime_load['run'])
+        early = next(step for step in steps if step['name'].startswith('Start verified runtime'))
+        self.assertEqual(early['if'], "${{ inputs.runtime_first == 'true' }}")
+        self.assertEqual(runtime_load['if'], "${{ inputs.runtime_first != 'true' }}")
+        self.assertLess(steps.index(runtime_download), steps.index(early))
+        self.assertLess(steps.index(early), steps.index(download))
+        self.assertEqual(early['run'], runtime_load['run'])
+        self.assertIn('start-runtime-import.sh', runtime_load['run'])
+        helper = (ROOT / '.github/resources/scripts/start-runtime-import.sh').read_text()
+        self.assertIn('verify_runtime_base_images_in_kind', helper)
         self.assertEqual(
             modelcar_load['if'], "${{ inputs.load_modelcar_fixture == 'true' }}"
         )

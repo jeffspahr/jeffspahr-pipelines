@@ -51,6 +51,7 @@ class ArgoManifestWorkflowTest(unittest.TestCase):
             s
             for s in steps
             if s.get('uses') == './.github/actions/shared-ci-images'
+            and s.get('id') == 'shared-images'
         )
         self.assertEqual(shared_step['id'], 'shared-images')
         download = next(
