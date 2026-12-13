@@ -8,13 +8,9 @@ runs:
   using: composite
   steps:
     - name: Set up Go
-      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      uses: ./.github/actions/setup-go
       with:
-        go-version-file: go.mod
-        # Caching is handled by the dedicated test-lane cache below; the
-        # default setup-go cache key is shared with non-test workflows and
-        # would never contain the compiled Ginkgo test suites.
-        cache: false
+        cache: 'false'
 
     - name: Resolve Go cache metadata
       id: go-cache-meta
