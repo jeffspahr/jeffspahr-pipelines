@@ -197,7 +197,9 @@ runs:
       shell: bash
       run: |
         fixture_directory="$RUNNER_TEMP/kfp-cache-fixtures"
-        bash .github/resources/scripts/build-cache-fixture-image.sh "${{ inputs.cluster_name }}" "$fixture_directory"
+        if [[ "${KFP_CACHE_FIXTURE_DIRECTORY:-}" != "$fixture_directory" ]]; then
+          bash .github/resources/scripts/build-cache-fixture-image.sh "${{ inputs.cluster_name }}" "$fixture_directory"
+        fi
         echo "KFP_CACHE_FIXTURE_DIRECTORY=$fixture_directory" >> "$GITHUB_ENV"
 
     - name: Deploy API URL import fixtures

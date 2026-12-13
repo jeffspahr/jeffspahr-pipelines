@@ -140,7 +140,9 @@ fi
 # If pipelines store is set to 'kubernetes' or pod-to-pod TLS is set to 'true', cert-manager must be deployed
 if [ "${PIPELINES_STORE}" == "kubernetes" ] || [ "${POD_TO_POD_TLS_ENABLED}" == "true" ]; then
   #Install cert-manager
-  make -C ./backend install-cert-manager || EXIT_CODE=$?
+  if [[ "${KFP_PREREQS_READY:-}" != true ]]; then
+    make -C ./backend install-cert-manager || EXIT_CODE=$?
+  fi
   if [[ $EXIT_CODE -ne 0 ]]
   then
     echo "Failed to deploy cert-manager."
@@ -189,7 +191,9 @@ wait_for_readiness() {
 
 if [ "${MULTI_USER}" == "true" ]; then
   echo "Installing Istio..."
-  apply_ci_istio
+  if [[ "${KFP_PREREQS_READY:-}" != true ]]; then
+    apply_ci_istio
+  fi
   # During upgrades the old pods may be deleted while kubectl is watching.
   wait_for_readiness istio-system "" 300s "Istio deployments" \
     rollout status deployment/istiod deployment/istio-ingressgateway
@@ -272,6 +276,15 @@ if [[ $EXIT_CODE -ne 0 ]]
 then
   echo "Deploy unsuccessful. Failure applying ${TEST_MANIFESTS}."
   exit 1
+fi
+
+# Start the API fixture rollout before the stability window. The test action
+# still checks both deployments before establishing the port-forward.
+if [[ "${KFP_API_FIXTURES:-}" == true ]]; then
+  kubectl -n kubeflow set env deployment/ml-pipeline PIPELINE_URL_VALIDATION_ENABLED=false
+  (set -o pipefail
+   kubectl kustomize --load-restrictor LoadRestrictionsNone \
+     .github/resources/manifests/pipeline-test-fixtures | kubectl apply -f -)
 fi
 
 # The TLS and kubernetes-native lanes apply Certificate resources above.

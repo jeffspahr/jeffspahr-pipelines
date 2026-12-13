@@ -288,10 +288,10 @@ jobs:
           if [ "$TEST_LABEL" == "E2EFailure" ]; then
             NUMBER_OF_NODES=2
           elif [ "$TEST_LABEL" == "E2ECriticalShardA" ] || [ "$TEST_LABEL" == "E2ECriticalShardB" ]; then
-            NUMBER_OF_NODES=10
+            NUMBER_OF_NODES=12
             TEST_LABEL="E2ECritical && $TEST_LABEL"
           elif [ "$TEST_LABEL" == "E2ECritical" ] || [ "$TEST_LABEL" == "E2EEssential" ]; then
-            NUMBER_OF_NODES=10
+            NUMBER_OF_NODES=12
           elif [ "$TEST_LABEL" == "E2EParallelNested" ]; then
             # Each spec fans out into nested child pipelines, so retain its
             # historical lower cap instead of using the global default.
@@ -442,7 +442,7 @@ jobs:
           DISPATCH_TEST_LABEL: ${{ inputs.test_label }}
           DISPATCH_NAMESPACE: ${{ inputs.namespace }}
         run: |
-          NUMBER_OF_NODES=10
+          NUMBER_OF_NODES=12
           TEST_LABEL=${{ matrix.test_label }}
           NAMESPACE=${{ env.NAMESPACE }}
           if [ "$TEST_LABEL" == "E2ECriticalShardA" ] || [ "$TEST_LABEL" == "E2ECriticalShardB" ]; then
@@ -633,7 +633,7 @@ jobs:
         run: |
           # Keep a measured step below the historical ten-node setting while
           # validating the uncapped kindnet dataplane under additional load.
-          NUMBER_OF_NODES=2
+          NUMBER_OF_NODES=4
           TEST_LABEL=${{ matrix.test_label }}
           NAMESPACE=${{ env.NAMESPACE }}
           if [ "${{ (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/')) }}" == "true" ]; then

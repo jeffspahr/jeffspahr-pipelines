@@ -3,8 +3,8 @@ name: API Server Tests
 env:
   API_TESTS_DIR: "./backend/test/v2/api"
   TESTS_LABEL: "ApiServerTests"
-  NUMBER_OF_PARALLEL_NODES: 5
-  NUMBER_OF_MULTI_USER_PARALLEL_NODES: 2
+  NUMBER_OF_PARALLEL_NODES: 8
+  NUMBER_OF_MULTI_USER_PARALLEL_NODES: 4
   CLUSTER_NAME: "kfp"
   NAMESPACE: "kubeflow"
   USER_NAMESPACE: "kubeflow-user-example-com"
@@ -136,6 +136,9 @@ jobs:
 
       - name: Deploy KFP
         uses: ./.github/actions/deploy
+        env:
+          KFP_API_FIXTURES: "true"
+          KFP_PREPARE_CACHE_FIXTURES: 'false'
         with:
           image_ready_state: ${{ needs.image-artifacts-ready.outputs.state }}
           pipeline_store: database
@@ -223,6 +226,9 @@ jobs:
 
       - name: Deploy KFP
         uses: ./.github/actions/deploy
+        env:
+          KFP_API_FIXTURES: "true"
+          KFP_PREPARE_CACHE_FIXTURES: ${{ matrix.cache_enabled == 'true' }}
         id: deploy
         if: ${{ steps.create-cluster.outcome == 'success' }}
         with:
@@ -356,6 +362,9 @@ jobs:
 
       - name: Deploy KFP
         uses: ./.github/actions/deploy
+        env:
+          KFP_API_FIXTURES: "true"
+          KFP_PREPARE_CACHE_FIXTURES: ${{ matrix.cache_enabled == 'true' && matrix.test_shard != 'A' }}
         id: deploy
         if: ${{ steps.create-cluster.outcome == 'success' }}
         with:
@@ -452,6 +461,9 @@ jobs:
 
       - name: Deploy KFP
         uses: ./.github/actions/deploy
+        env:
+          KFP_API_FIXTURES: "true"
+          KFP_PREPARE_CACHE_FIXTURES: ${{ matrix.cache_enabled == 'true' && ((github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/')) || matrix.test_shard == 'B') }}
         id: deploy
         if: ${{ steps.create-cluster.outcome == 'success' }}
         with:

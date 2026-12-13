@@ -69,6 +69,25 @@ runs:
       shell: bash
       run: bash .github/resources/scripts/setup-github-cli.sh
 
+    - name: Start cluster prerequisites during image preparation
+      if: ${{ inputs.multi_user == 'true' || inputs.pipeline_store == 'kubernetes' || inputs.pod_to_pod_tls_enabled == 'true' }}
+      shell: bash
+      env:
+        MULTI_USER: ${{ inputs.multi_user }}
+        STORE: ${{ inputs.pipeline_store }}
+        TLS: ${{ inputs.pod_to_pod_tls_enabled }}
+      run: |
+        nohup bash -e -o pipefail > "$RUNNER_TEMP/kfp-prereqs.log" 2>&1 <<'BUILD' &
+        trap 'echo $? > "$RUNNER_TEMP/kfp-prereqs.tmp"; mv "$RUNNER_TEMP/kfp-prereqs.tmp" "$RUNNER_TEMP/kfp-prereqs.status"' EXIT
+        if [[ "$STORE" == kubernetes || "$TLS" == true ]]; then
+          make -C ./backend install-cert-manager
+        fi
+        if [[ "$MULTI_USER" == true ]]; then
+          source .github/resources/scripts/ci-istio.sh
+          apply_ci_istio
+        fi
+        BUILD
+
     - name: Configure runtime base image cache
       id: runtime-image-cache-key
       shell: bash
@@ -207,6 +226,17 @@ runs:
           docker image rm "${{ inputs.image_registry }}/$app:ci"
         done
 
+    - name: Prepare offline cache images during rollout
+      if: ${{ env.KFP_PREPARE_CACHE_FIXTURES == 'true' }}
+      shell: bash
+      env:
+        CLUSTER_NAME: ${{ inputs.cluster_name }}
+      run: |
+        nohup bash -e -o pipefail > "$RUNNER_TEMP/cache-build.log" 2>&1 <<'BUILD' &
+        trap 'echo $? > "$RUNNER_TEMP/cache-build.tmp"; mv "$RUNNER_TEMP/cache-build.tmp" "$RUNNER_TEMP/cache-build.status"' EXIT
+        bash .github/resources/scripts/build-cache-fixture-image.sh "$CLUSTER_NAME" "$RUNNER_TEMP/kfp-cache-fixtures"
+        BUILD
+
     - name: Download shared TensorBoard image
       if: ${{ inputs.load_tensorboard_image == 'true' }}
       uses: ./.github/actions/shared-ci-images
@@ -294,17 +324,40 @@ runs:
         uv venv --managed-python --python 3.12 --seed "$venv"
         echo "python=$venv/bin/python" >> "$GITHUB_OUTPUT"
 
+    - name: Join cluster prerequisites
+      id: prerequisites
+      if: ${{ inputs.multi_user == 'true' || inputs.pipeline_store == 'kubernetes' || inputs.pod_to_pod_tls_enabled == 'true' }}
+      shell: bash
+      run: |
+        timeout 600 bash -c 'until test -f "$RUNNER_TEMP/kfp-prereqs.status"; do sleep 1; done'
+        cat "$RUNNER_TEMP/kfp-prereqs.log"
+        if grep -qx 0 "$RUNNER_TEMP/kfp-prereqs.status"; then
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::Retrying cluster prerequisites in deployment"
+        fi
+
     - name: Deploy KFP
       id: deploy-kfp
       if: ${{ steps.configure.outcome == 'success' }}
       uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60
       env:
+        KFP_PREREQS_READY: ${{ steps.prerequisites.outputs.ready }}
         KFP_READINESS_PYTHON: ${{ steps.readiness-env.outputs.python }}
         KFP_ARGO_MANIFESTS_DIRECTORY: ${{ steps.argo-manifests.outputs.directory }}
       with:
         max_attempts: 2
         timeout_minutes: 15
         command: ./.github/resources/scripts/deploy-kfp.sh ${{ steps.configure.outputs.ARGS }}
+
+    - name: Require successful offline cache preparation
+      if: ${{ env.KFP_PREPARE_CACHE_FIXTURES == 'true' }}
+      shell: bash
+      run: |
+        timeout 600 bash -c 'until test -f "$RUNNER_TEMP/cache-build.status"; do sleep 1; done'
+        cat "$RUNNER_TEMP/cache-build.log"
+        grep -qx 0 "$RUNNER_TEMP/cache-build.status"
+        echo "KFP_CACHE_FIXTURE_DIRECTORY=$RUNNER_TEMP/kfp-cache-fixtures" >> "$GITHUB_ENV"
 
     - name: Forward API port
       id: forward-api-port

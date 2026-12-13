@@ -137,7 +137,7 @@ class ApiNativeShardsTest(unittest.TestCase):
             self.run_tests['with']['num_parallel_nodes'],
             '${{ env.NUMBER_OF_PARALLEL_NODES }}',
         )
-        self.assertEqual(self.workflow['env']['NUMBER_OF_PARALLEL_NODES'], 5)
+        self.assertEqual(self.workflow['env']['NUMBER_OF_PARALLEL_NODES'], 8)
 
     def test_queue_dispatch_retains_automatic_shards_and_filters(self):
         for branch in ['master', 'main']:

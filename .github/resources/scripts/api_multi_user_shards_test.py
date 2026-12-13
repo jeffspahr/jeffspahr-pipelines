@@ -274,7 +274,7 @@ class ApiMultiUserShardsTest(unittest.TestCase):
                 self.assertEqual(
                     actual,
                     {
-                        'NUMBER_OF_NODES': '2',
+                        'NUMBER_OF_NODES': '4',
                         'TEST_LABEL': expected_label,
                         'NAMESPACE': 'kubeflow',
                     },
