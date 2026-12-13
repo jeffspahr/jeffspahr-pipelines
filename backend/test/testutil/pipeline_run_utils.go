@@ -78,7 +78,7 @@ func TerminatePipelineRun(client *api_server.RunClient, runID string) {
 
 // LightweightRunPolling selects the benchmark arm. Only state predicates may
 // omit the task view. Assertions on the run and its tasks still use FULL.
-const LightweightRunPolling = false
+const LightweightRunPolling = true
 
 // PollTiming only records durations and counters, never run identifiers or payloads.
 type PollTiming struct {
