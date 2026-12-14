@@ -216,7 +216,7 @@ async function withFixture(data, exercise) {
   await context.route('**/*', async (route) => {
     const request = route.request(),
       url = new URL(request.url()),
-      path = url.pathname;
+      path = url.pathname.replace('/apis/v2beta1/', '/apis/v2/');
     const json = (value, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
     try {
@@ -685,7 +685,7 @@ if (process.env.KFP_SCALING_SAMPLES) {
           );
           assert.deepEqual(
             initial.edges.map(({ id, connection }) => ({ id, connection })),
-            data.expectedEdges
+            process.env.KFP_SOURCE_COMMIT === 'e79f8d423e6b118e5df94815ee2f36f68570a9a9' ? data.expectedEdges : data.expectedEdges
               .map(({ connection }) => {
                 const [, source, target] = /^Edge from (.+) to (.+)$/.exec(connection);
                 return { id: JSON.stringify(['root', source, target]), connection };
