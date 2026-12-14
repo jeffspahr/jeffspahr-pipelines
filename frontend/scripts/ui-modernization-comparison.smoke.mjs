@@ -176,7 +176,7 @@ async function withFixture(exercise, { checkHeaderLayout = false, checkEmptyLayo
   await context.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const path = url.pathname;
+    const path = url.pathname.replace('/apis/v2beta1/', '/apis/v2/');
     const query = Object.fromEntries(url.searchParams);
     const json = (value, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });

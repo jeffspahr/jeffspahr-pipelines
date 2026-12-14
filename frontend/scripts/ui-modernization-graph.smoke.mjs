@@ -216,7 +216,7 @@ async function withFixture(data, exercise) {
   await context.route('**/*', async (route) => {
     const request = route.request(),
       url = new URL(request.url()),
-      path = url.pathname;
+      path = url.pathname.replace('/apis/v2beta1/', '/apis/v2/');
     const json = (value, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
     try {
