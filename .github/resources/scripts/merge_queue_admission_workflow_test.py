@@ -150,6 +150,11 @@ class AdmissionWorkflowTest(unittest.TestCase):
         )
         self.assertEqual(recovery['on']['schedule'], [{'cron': '*/5 * * * *'}])
         job = recovery['jobs']['queue_recovery']
+        for writer_job in (job, self.job):
+            self.assertEqual(
+                writer_job['steps'][-1]['env']['QUEUE_WRITER_JOB_ID'],
+                '${{ job.check_run_id }}',
+            )
         writer = job['concurrency']['group']
         self.assertEqual(job['concurrency']['cancel-in-progress'], 'false')
         self.assertEqual(writer, 'merge-queue-admission')

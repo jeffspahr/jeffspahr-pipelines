@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Regenerate the trusted CI trigger inventory (requires PyYAML)."""
+"""Derive the CI trigger inventory from workflow YAML (requires PyYAML)."""
 
 import hashlib
 import json

@@ -32,9 +32,10 @@ class MaintainerToolsWorkflowTest(unittest.TestCase):
         self.jobs = self.workflow['jobs']
         self.check = self.jobs['build-tools-check']
         self.build = self.jobs['build-tools']
-        self.native_build = yaml.safe_load(
+        self.build_action = yaml.safe_load(
             (ROOT / BUILD_ACTION / 'action.yml').read_text()
-        )['runs']
+        )
+        self.native_build = self.build_action['runs']
         self.compare = self.jobs['compare-generated']
         self.publish = self.jobs['publish-tools']
 
@@ -313,9 +314,15 @@ class MaintainerToolsWorkflowTest(unittest.TestCase):
         github = {'run_id': '49144237980', 'run_attempt': '2'}
         producer = {
             'github': github,
-            'inputs': dict(
-                self.step_using(self.build, BUILD_ACTION)['with'], arch='amd64'
-            ),
+            'inputs': {
+                **{
+                    key: spec['default']
+                    for key, spec in self.build_action['inputs'].items()
+                    if 'default' in spec
+                },
+                **self.step_using(self.build, BUILD_ACTION)['with'],
+                'arch': 'amd64',
+            },
         }
         upload = self.step_using(self.native_build, 'actions/upload-artifact')[
             'with'

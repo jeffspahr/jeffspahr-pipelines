@@ -42,7 +42,7 @@ if (limit) {
 
   // actions/download-artifact v8 pipes native HTTP responses into extraction.
   // Attaching a data listener before the client resumes would drain the body.
-  diagnostics.subscribe('http.client.response.finish', ({request, response}) => {
+  function observeResponse({request, response}) {
     if (request.method !== 'GET' || response.statusCode !== 200) return;
     response.once('resume', () => {
       response.on('data', chunk => {
@@ -52,6 +52,15 @@ if (limit) {
         timer.refresh();
       });
     });
+  }
+
+  diagnostics.subscribe('http.client.response.finish', event => {
+    // Subscriber exceptions otherwise become uncaught errors in the action.
+    try {
+      observeResponse(event);
+    } catch {
+      // Keep the existing deadline when the HTTP event cannot be observed.
+    }
   });
 
   console.log(`${name} started (idle limit ${seconds}s)`);

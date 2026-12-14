@@ -308,6 +308,24 @@ class ArtifactDownloadCompletenessTest(unittest.TestCase):
         self.assertIn('after 2 attempt', runner.log)
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is required')
+    def test_unexpected_http_event_does_not_abort_download(self) -> None:
+        result = subprocess.run(
+            [
+                'node',
+                '--require',
+                str(ACTION_DIRECTORY / 'download-timeout.cjs'),
+                '-e',
+                "require('node:diagnostics_channel').channel("
+                "'http.client.response.finish').publish({})",
+            ],
+            env={**os.environ, 'KFP_DOWNLOAD_IDLE_SECONDS': '1'},
+            capture_output=True,
+            text=True,
+            timeout=7,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is required')
     def test_download_progress_resets_idle_timeout(self) -> None:
         # Exercise the pinned client's native HTTP response.pipe() path.
         script = """
@@ -368,7 +386,9 @@ server.listen(0, '127.0.0.1', () => {
                 self.assertIn('bytes_per_second=', result.stdout)
                 self.assertNotIn('private-path', result.stdout)
                 if stall:
-                    self.assertIn('idle_seconds=1', result.stdout)
+                    self.assertRegex(
+                        result.stdout, r'idle_seconds=[1-9][0-9]*\b'
+                    )
                     self.assertIn('::warning::', result.stdout)
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is required')

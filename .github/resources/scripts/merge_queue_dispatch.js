@@ -349,8 +349,8 @@ async function dispatchCandidates({github, context, discovery, root = process.en
         const {head} = group;
         try {
           const rerunRequested = await dispatchGroup({github, context, group, root, core, loadInventory, now});
-          // The run list may still show the failed first attempt immediately
-          // after a rerun. Leave this head to workflow_run or the next sweep.
+          // Standalone publication can race a newly requested rerun. Scheduled
+          // dispatch uses publish:false and relies on the publisher's live read.
           if (rerunRequested) continue;
         } catch (error) {
           if (await obsoleteCandidate(github, context, group, error)) {
@@ -362,7 +362,7 @@ async function dispatchCandidates({github, context, discovery, root = process.en
         if (!publish) continue;
         // Standalone callers can still request a verdict after dispatch failures.
         try {
-          await reconcile({github, context, group, root, core, loadInventory});
+          await reconcile({github, context, group, root, core, loadInventory, now});
         } catch (error) {
           failures.push(`${head}: ${error.message}`);
         }

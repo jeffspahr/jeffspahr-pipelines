@@ -321,6 +321,7 @@ jobs:
 
   # Keep the retry decision local to each Essential and nested configuration. Manual
   # dispatch continues to use the operator's label and worker count above.
+  # This job and e2e-nested.yml serve both Essential and nested suites.
   nested-pipelines:
     if: github.event_name != 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/gh-readonly-queue/')
     needs: image-artifacts-ready

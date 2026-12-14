@@ -3,7 +3,7 @@ description: "Step to start and configure KFP on Kind"
 
 inputs:
   kind_health_mode:
-    description: "Nested E2E control-plane check (initial or replacement)"
+    description: "Essential and nested E2E control-plane check (initial or replacement)"
     default: ''
   image_ready_state:
     description: Validated state from this workflow's shared image readiness job
@@ -67,7 +67,7 @@ inputs:
 
 outputs:
   retry:
-    description: "The nested lane must move to a new runner before deployment"
+    description: "The E2E lane must move to a new runner before deployment"
     value: ${{ steps.kind-health.outputs.retry }}
 
 runs:

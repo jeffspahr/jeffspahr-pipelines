@@ -11,8 +11,8 @@ Two merges preserve the existing trusted CI gate:
    master-only replacement: `legacy-v2-api-integration-tests.yml` is satisfied
    by an applicable `api-server-tests.yml` run. Missing, failed, stale, or
    wrong-head API runs still block. Release branches retain their legacy rule.
-2. After that publisher change merges, delete the legacy workflow and regenerate
-   the inventory and completion selector. Keep service-account and migration
+2. After that publisher change merges, delete the legacy workflow and update
+   the completion selector. Verify the inventory derived from workflow YAML. Keep service-account and migration
    manifests enforced in the API workflow. Preserve webhook and shared fixtures.
 
 A head-only policy change cannot activate itself: the publisher executes trusted

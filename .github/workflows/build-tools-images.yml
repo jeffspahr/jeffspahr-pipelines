@@ -79,7 +79,7 @@ jobs:
       - uses: ./.github/actions/build-tools-images
         with:
           arch: ${{ matrix.arch }}
-          check-only: 'true'
+          run-scoped-output: 'true'
 
   build-tools:
     name: Build tools images (${{ matrix.arch }})

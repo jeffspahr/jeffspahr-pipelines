@@ -51,8 +51,9 @@ function samePullRequest(actual, expected) {
   return true;
 }
 
-function pullRequestArchitectures(inventory, event, request, warn = console.warn) {
+function pullRequestArchitectures(loadInventory, event, request, warn = console.warn) {
   try {
+    const inventory = loadInventory();
     const number = event.pull_request.number;
     if (!Number.isSafeInteger(number) || number <= 0) throw new Error('Invalid PR number');
     const endpoint = `pulls/${number}`;
@@ -83,7 +84,7 @@ function main() {
     `repos/${process.env.GITHUB_REPOSITORY}/${endpoint}`,
   ], {encoding: 'utf8', maxBuffer: 10 * 1024 * 1024, timeout: 120000}));
   const selected = process.env.GITHUB_EVENT_NAME === 'pull_request'
-    ? pullRequestArchitectures(loadLocalInventory(process.cwd()).inventory, event, request)
+    ? pullRequestArchitectures(() => loadLocalInventory(process.cwd()).inventory, event, request)
     : architectures(null, process.env.GITHUB_EVENT_NAME, event, []);
   for (const [architecture, enabled] of Object.entries(selected)) {
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `${architecture}=${enabled}\n`);

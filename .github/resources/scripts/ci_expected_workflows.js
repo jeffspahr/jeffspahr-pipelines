@@ -118,7 +118,7 @@ function applicable(trigger, branch, files) {
 
 function validateInventory(inventory, workflowFiles) {
   if (inventory.version !== 1 || !Array.isArray(inventory.workflows)) {
-    throw new Error('Invalid CI workflow inventory; regenerate it');
+    throw new Error('Invalid CI workflow inventory');
   }
   const actual = new Map(workflowFiles.filter(file => /\.ya?ml$/.test(file.path))
     .map(file => [file.path, file.header_sha256]));
@@ -126,11 +126,11 @@ function validateInventory(inventory, workflowFiles) {
   for (const workflow of inventory.workflows) {
     if (recorded.has(workflow.path) || !workflow.header_sha256 ||
         actual.get(workflow.path) !== workflow.header_sha256) {
-      throw new Error(`CI workflow inventory is stale for ${workflow.path}; regenerate it`);
+      throw new Error(`CI workflow inventory header mismatch for ${workflow.path}`);
     }
     recorded.add(workflow.path);
   }
-  if (actual.size !== recorded.size) throw new Error('CI workflow inventory is incomplete; regenerate it');
+  if (actual.size !== recorded.size) throw new Error('CI workflow inventory is incomplete');
 }
 
 function invalidRunMetadata(run) {
@@ -437,15 +437,15 @@ function parseWorkflowRecords(root, records) {
     input: JSON.stringify(records), encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024,
   });
   if (parsed.error || parsed.status !== 0) {
-    throw new Error(`Cannot parse trusted base workflows: ${parsed.error?.message || parsed.stderr}`);
+    throw new Error(`Cannot parse CI workflows: ${parsed.error?.message || parsed.stderr}`);
   }
   const inventory = JSON.parse(parsed.stdout);
   validateInventory(inventory.inventory, inventory.workflowFiles);
   return inventory;
 }
 
-// Hash just top-level name/on blocks. Dependency bumps within jobs must not
-// require regeneration. This extracts text; PyYAML alone interprets triggers.
+// Cross-check the Python and JS extraction of top-level name/on blocks.
+// Only PyYAML interprets the triggers.
 function triggerHeader(content) {
   const blocks = [];
   const keys = new Set();

@@ -62,6 +62,7 @@ class SharedImageProducerTest(unittest.TestCase):
             == 'python3 -m pip install -r .github/scripts/requirements.txt'
         )
         self.assertLess(setup, install)
+        self.assertTrue(prepare[install]['continue-on-error'])
         for step in (prepare[setup], prepare[install]):
             self.assertEqual(step['if'], "github.event_name == 'pull_request'")
 
@@ -418,14 +419,18 @@ for (const phase of ['before', 'after']) {
         ? [[{filename: 'test/new-revision-only.txt'}]]
         : (++snapshots === (phase === 'before' ? 1 : 2) ? changed : pr);
       const warnings = [];
-      assert.deepEqual(pullRequestArchitectures(inventory, {pull_request: pr}, request,
+      assert.deepEqual(pullRequestArchitectures(() => inventory, {pull_request: pr}, request,
         message => warnings.push(message)), {amd64: true, arm64: true}, `${phase}:${side}:${field}`);
       assert.equal(warnings.length, 1);
     }
   }
 }
+const warnings = [];
+assert.deepEqual(pullRequestArchitectures(() => { throw new Error('parser unavailable'); },
+  {pull_request: pr}, null, message => warnings.push(message)), {amd64: true, arm64: true});
+assert.match(warnings[0], /parser unavailable/);
 const calls = [];
-assert.deepEqual(pullRequestArchitectures(inventory, {pull_request: pr}, endpoint => {
+assert.deepEqual(pullRequestArchitectures(() => inventory, {pull_request: pr}, endpoint => {
   calls.push(endpoint);
   return endpoint.includes('/files') ? [[{filename: 'test/stable.txt'}]] : pr;
 }), {amd64: true, arm64: false});

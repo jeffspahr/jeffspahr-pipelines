@@ -17,7 +17,7 @@ const {publishedAttempts} = require('./ci_workflow_attempts');
 const {applicable, validateInventory, invalidRunMetadata, loadBaseInventory} = require('./ci_expected_workflows');
 const {inspectQueue, MissingQueueCandidate, UnsettledQueuePositions, readQueue} = require('./merge_queue_admission');
 const {queueEnabled, missingReleasePreCommit} = require('./merge_queue_policy');
-const {interruptedJob, recoveryPending} = require('./merge_queue_runner_interruption');
+const {awaitingJobHistory, interruptedJob, recoveryPending} = require('./merge_queue_runner_interruption');
 const SHA = /^[0-9a-f]{40}$/;
 
 function candidate(context) {
@@ -236,7 +236,12 @@ async function reconcile({github, context, core, root = process.env.GITHUB_WORKS
         return;
       }
       if (latest.run_attempt === 1) {
-        if (historyError) throw historyError;
+        if (historyError) {
+          if (!awaitingJobHistory(latest, now())) throw historyError;
+          core.warning('Cannot verify recent runner job history. Rechecking on the next sweep.');
+          await publish('pending', 'Waiting for merge-group job history.');
+          return;
+        }
         if (pending) {
           await publish('pending', 'Waiting for hosted runner recovery.');
           return;
