@@ -923,6 +923,16 @@ def verify_image_identity(status, expected, read_manifest):
             'Runtime image content is not a schema-2 image manifest'
         )
     resolved = content.get('config', {}).get('digest')
+    # Docker may expose the manifest digest as image.Id. If the verified
+    # single child is that exact registry manifest, compare its digest directly.
+    if resolved_digest == manifest:
+        return {
+            'method': 'verified-index-child-manifest-digest',
+            'reportedImageId': reported,
+            'verifiedManifestDigest': reported_digest,
+            'resolvedManifestDigest': resolved_digest,
+            'resolvedConfigId': resolved,
+        }
     if resolved != expected['configId']:
         raise AssertionError(
             'Running UI image identity differs from the qualified immutable image'

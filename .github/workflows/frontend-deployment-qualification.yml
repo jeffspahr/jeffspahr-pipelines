@@ -166,12 +166,24 @@ jobs:
       - name: Establish stable browser endpoint
         run: |
           set -euo pipefail
-          # A Service port-forward to a UI pod dies during Recreate. Proxy through
-          # the Kubernetes API for standalone; multi-user uses the unchanged ingress.
+          # Keep the same TCP endpoint across UI pod replacements without HTML rewriting.
           if [ "$KFP_DEPLOYMENT_MODE" = multiuser ]; then
             kubectl -n istio-system port-forward service/istio-ingressgateway 3000:80 > "$RUNNER_TEMP/ingress-forward.log" 2>&1 &
           else
-            kubectl proxy --port=3001 --accept-hosts='^127\.0\.0\.1$' > "$RUNNER_TEMP/api-proxy.log" 2>&1 &
+            image=$(kubectl -n kubeflow get deployment ml-pipeline-ui -o jsonpath='{.spec.template.spec.containers[0].image}')
+            kubectl -n kubeflow run qualification-relay --image="$image" --image-pull-policy=IfNotPresent \
+              --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":1000}}}' \
+              --command -- node -e '
+                const net = require("node:net");
+                net.createServer(client => {
+                  const server = net.connect(80, "ml-pipeline-ui");
+                  client.on("error", () => server.destroy());
+                  server.on("error", () => client.destroy());
+                  client.pipe(server).pipe(client);
+                }).listen(3000);
+              '
+            kubectl -n kubeflow wait --for=condition=Ready pod/qualification-relay --timeout=90s
+            kubectl -n kubeflow port-forward pod/qualification-relay 3000:3000 > "$RUNNER_TEMP/relay.log" 2>&1 &
           fi
           echo "$!" > "$RUNNER_TEMP/kfp-endpoint.pid"
       - name: Exercise baseline, upgrade and rollback in persistent browser sessions

@@ -7,7 +7,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createServer, request } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -169,7 +168,6 @@ export function summarizeAvailability(samples) {
       : null,
     intervalMs: 200,
     requestDeadlineMs: 2000,
-    strategy: 'Recreate',
   };
 }
 
@@ -180,37 +178,6 @@ async function poll(check, message, timeout = 60000, interval = 500) {
     await sleep(interval);
   } while (Date.now() < deadline);
   throw new Error(message);
-}
-
-function standaloneProxy() {
-  // Keep browser origin and requests unchanged while Kubernetes resolves the
-  // current Service endpoint after Recreate. This is a transport proxy only.
-  const prefix = '/api/v1/namespaces/kubeflow/services/ml-pipeline-ui:80/proxy';
-  const server = createServer((incoming, outgoing) => {
-    const upstream = request(
-      {
-        hostname: '127.0.0.1',
-        port: 3001,
-        method: incoming.method,
-        path: prefix + incoming.url,
-        headers: { ...incoming.headers, host: '127.0.0.1:3001' },
-      },
-      (response) => {
-        outgoing.writeHead(response.statusCode, response.headers);
-        response.pipe(outgoing);
-      },
-    );
-    upstream.setTimeout(15000, () => upstream.destroy());
-    upstream.on('error', () => {
-      if (!outgoing.headersSent) outgoing.writeHead(503);
-      outgoing.end();
-    });
-    incoming.pipe(upstream);
-  });
-  return new Promise((done, reject) => {
-    server.once('error', reject);
-    server.listen(3000, '127.0.0.1', () => done(server));
-  });
 }
 
 export async function main() {
@@ -247,7 +214,6 @@ export async function main() {
   let phase = 'baseline';
   let loggedIn = false;
   let browser;
-  let proxy;
   let page;
   const assets = {
     baseline: JSON.parse(await readFile(resolve(output, 'legacy-assets.json'), 'utf8')),
@@ -613,12 +579,12 @@ export async function main() {
     } finally {
       collecting = false;
       await sampler;
-      report.availability[phase] = summarizeAvailability(samples);
+      const metadata = JSON.parse(await readFile(resolve(output, phase + '-rollout.json'), 'utf8'));
+      report.availability[phase] = { ...summarizeAvailability(samples), strategy: metadata.strategy.type };
     }
   };
 
   try {
-    if (mode === 'standalone') proxy = await standaloneProxy();
     browser = await chromium.launch({ headless: true });
     report.browserVersion = browser.version();
     const context = await browser.newContext({
@@ -972,15 +938,6 @@ export async function main() {
     for (const [name, action] of [
       ['other browser context', () => otherContext?.close()],
       ['browser', () => browser?.close()],
-      [
-        'owned standalone proxy',
-        () =>
-          new Promise((done) => {
-            if (!proxy) return done();
-            proxy.closeAllConnections();
-            proxy.close(done);
-          }),
-      ],
     ]) {
       let timer;
       try {
