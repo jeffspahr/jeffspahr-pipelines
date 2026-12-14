@@ -543,7 +543,7 @@ export async function main() {
       await poll(
         async () => {
           await viewer.goto(signedTensorboardUrl, { waitUntil: 'domcontentloaded' });
-          return viewer.locator('#topBar').isVisible();
+          return viewer.locator('app-header').waitFor({state: 'visible', timeout: 5000}).then(() => true, () => false);
         },
         'Previously signed TensorBoard URL did not serve the real application',
         240000,
