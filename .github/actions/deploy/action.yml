@@ -182,6 +182,7 @@ runs:
         # into the Kind node is sufficient. Import two at a time: this overlaps
         # decompression without flooding the single Kind node's containerd.
         source .github/resources/scripts/ci-image-artifacts.sh
+        cp "${{ inputs.image_path }}/frontend/frontend.tar" "$RUNNER_TEMP/candidate-frontend.tar"
         ARCHIVES=()
         for app in "${CONTROL_PLANE_IMAGE_ARTIFACTS[@]}"; do
           ARCHIVES+=("${{ inputs.image_path }}/$app/$app.tar")
