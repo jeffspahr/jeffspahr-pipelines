@@ -1,0 +1,160 @@
+name: Frontend Browser Qualification
+
+on:
+  push:
+    branches: ['codex/ui-final-dec14-browser*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      vendors: ${{ steps.matrix.outputs.vendors }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Set up pinned npm
+        run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+      - run: npm ci
+      - name: Check qualification helpers without launching browsers
+        run: |
+          node --import tsx --test scripts/ui-modernization-native-transactions.check.mjs scripts/production-bundle-diagnostics.check.mjs scripts/install-qualified-firefox-linux.check.mjs scripts/install-qualified-browser.check.mjs scripts/run-apple-qualification.check.mjs scripts/run-native-qualification.check.mjs
+          node --check scripts/run-native-qualification.mjs
+          node --check scripts/ui-modernization-browser-floor.mjs
+      - name: Resolve dated vendor matrix
+        id: matrix
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const manifest = JSON.parse(readFileSync('scripts/qualified-browsers.json', 'utf8'));
+          const include = [...manifest.browsers.map(({ id, browser }) => ({ id, browser, runner: 'macos-26', platform: 'darwin' })), ...manifest.linuxBrowsers.map(({ id, browser, runner, platform }) => ({ id, browser, runner, platform }))];
+          if (!include.length) throw new Error('The qualification matrix must not be empty');
+          appendFileSync(process.env.GITHUB_OUTPUT, `vendors=${JSON.stringify({ include })}\n`);
+          NODE
+      - name: Build shared production bundle
+        run: |
+          git restore --source=7b77b5a63440da837ceaa379c0d57115d79bc842 --worktree -- .
+          npm run build
+          tar -czf qualification-bundle.tar.gz -C build .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qualification-production-bundle
+          path: frontend/qualification-bundle.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qualification-version-manifest
+          path: frontend/scripts/qualified-browsers.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  apple-browser:
+    name: Apple / ${{ matrix.mode }} / ${{ matrix.annual }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.mode == 'desktop' && 35 || 90 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: desktop
+            annual: "26"
+            runner: macos-26
+            developer-directory: /Applications/Xcode_26.6.app/Contents/Developer
+          - mode: iphone
+            annual: "26"
+            runner: macos-26
+            developer-directory: /Applications/Xcode_26.6.app/Contents/Developer
+          - mode: ipad
+            annual: "26"
+            runner: macos-26
+            developer-directory: /Applications/Xcode_26.6.app/Contents/Developer
+          - mode: desktop
+            annual: "27"
+            runner: xcode-27
+            developer-directory: /Applications/Xcode_27.app/Contents/Developer
+          - mode: iphone
+            annual: "27"
+            runner: xcode-27
+            developer-directory: /Applications/Xcode_27.app/Contents/Developer
+          - mode: ipad
+            annual: "27"
+            runner: xcode-27
+            developer-directory: /Applications/Xcode_27.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    env:
+      CI: 'true'
+      DEVELOPER_DIR: ${{ matrix.developer-directory }}
+      APPLE_ANNUAL: ${{ matrix.annual }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Set up pinned npm
+        run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix mock-backend --ignore-scripts
+      - run: npm ci --prefix server --ignore-scripts
+      - uses: ./.github/actions/download-artifact-with-retry
+        with:
+          name: qualification-production-bundle
+          path: ${{ runner.temp }}/qualification-bundle
+          required-files: qualification-bundle.tar.gz
+      - name: Extract complete production bundle
+        run: |
+          mkdir -p build
+          tar -xzf "$RUNNER_TEMP/qualification-bundle/qualification-bundle.tar.gz" -C build
+      - name: Run native Apple qualification
+        env:
+          APPLE_MODE: ${{ matrix.mode }}
+        run: node scripts/run-apple-qualification.mjs "$APPLE_MODE" "$APPLE_ANNUAL"
+      - name: Record lane outcome
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          APPLE_MODE: ${{ matrix.mode }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { mkdirSync, writeFileSync } from 'node:fs';
+          const directory = `browser-results/apple-${process.env.APPLE_MODE}-${process.env.APPLE_ANNUAL}`;
+          mkdirSync(directory, { recursive: true });
+          writeFileSync(`${directory}/workflow.json`, JSON.stringify({
+            sourceSha: process.env.GITHUB_SHA, runId: process.env.GITHUB_RUN_ID,
+            runAttempt: process.env.GITHUB_RUN_ATTEMPT, status: process.env.JOB_STATUS,
+            mode: process.env.APPLE_MODE, annual: process.env.APPLE_ANNUAL, image: process.env.ImageOS,
+            imageVersion: process.env.ImageVersion,
+          }, null, 2) + '\n');
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qualification-apple-${{ matrix.mode }}-${{ matrix.annual }}
+          path: frontend/browser-results/apple-${{ matrix.mode }}-${{ matrix.annual }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
