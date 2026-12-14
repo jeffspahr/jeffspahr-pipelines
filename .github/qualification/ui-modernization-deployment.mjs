@@ -336,7 +336,7 @@ export async function main() {
     target.evaluate(async (relative) => {
       const response = await fetch(new URL(relative, window.location.href.split('#')[0]));
       return { status: response.status, body: await response.json() };
-    }, `apis/v2beta1/${path}`);
+    }, `apis/v2/${path}`);
   const read = async (path) => {
     const result = await api(path);
     assert.equal(result.status, 200, `Live API request failed: ${path.split('?')[0]}`);
@@ -412,9 +412,7 @@ export async function main() {
       target.off('response', recordDocument);
     }
   };
-  const apiVersion = () => phase === 'candidate' ? 'v2' : 'v2beta1';
   const submit = async (button, endpoint) => {
-    endpoint = endpoint.replace('/v2beta1/', '/' + apiVersion() + '/');
     const responsePromise = page.waitForResponse(
       (response) =>
         response.request().method() === 'POST' &&
@@ -443,7 +441,7 @@ export async function main() {
   const experiment = async (name) => {
     await go('/experiments/new');
     await app.locator('#experimentName').fill(name);
-    return submit(app.locator('#createExperimentBtn'), '/apis/v2beta1/experiments');
+    return submit(app.locator('#createExperimentBtn'), '/apis/v2/experiments');
   };
   const createRun = async (pipeline, experimentId, name, recurring = false) => {
     const parameters = new URLSearchParams({
@@ -465,7 +463,7 @@ export async function main() {
       const future = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
       await app.getByLabel('Start date', { exact: true }).fill(future);
       await app.getByLabel('Start time', { exact: true }).fill('12:00');
-      const schedule = await submit(app.locator('#startNewRunBtn'), '/apis/v2beta1/recurringruns');
+      const schedule = await submit(app.locator('#startNewRunBtn'), '/apis/v2/recurringruns');
       assert.ok(
         Date.parse(schedule.trigger?.periodic_schedule?.start_time) > Date.now() + 86400000,
       );
@@ -478,7 +476,7 @@ export async function main() {
       resources.schedules.push(stableSchedule(ready));
       return ready;
     }
-    const run = await submit(app.locator('#startNewRunBtn'), '/apis/v2beta1/runs');
+    const run = await submit(app.locator('#startNewRunBtn'), '/apis/v2/runs');
     let completed;
     await poll(
       async () => {
@@ -581,7 +579,7 @@ export async function main() {
   const health = async (context) => {
     const started = performance.now();
     try {
-      const response = await context.request.get(uiBase + 'apis/v2beta1/healthz', {
+      const response = await context.request.get(uiBase + 'apis/v2/healthz', {
         timeout: 2000,
       });
       return {
@@ -633,7 +631,7 @@ export async function main() {
     // A new unauthenticated context establishes the ingress really requires login.
     if (mode === 'multiuser') {
       const response = await context.request.get(
-        uiBase + 'apis/v2beta1/runs?namespace=' + namespace,
+        uiBase + 'apis/v2/runs?namespace=' + namespace,
         { maxRedirects: 0 },
       );
       assertLoginRequired(response.status(), response.headers().location, base);
@@ -677,7 +675,7 @@ export async function main() {
       const created = otherPage.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&
-          new URL(response.url()).pathname.endsWith('/apis/v2beta1/experiments'),
+          new URL(response.url()).pathname.endsWith('/apis/v2/experiments'),
       );
       await otherApp.locator('#createExperimentBtn').click();
       const response = await created;
@@ -722,7 +720,7 @@ export async function main() {
         const delivered = new Promise((done) => {
           complete = done;
         });
-        const routePattern = `**/apis/${apiVersion()}/experiments?**`;
+        const routePattern = `**/apis/v2/experiments?**`;
         const holdPreviousNamespace = async (route) => {
           if (!held && new URL(route.request().url()).searchParams.get('namespace') === namespace) {
             held = true;
@@ -772,7 +770,7 @@ export async function main() {
           const nextResponse = page.waitForResponse((response) => {
             const url = new URL(response.url());
             return (
-              url.pathname.endsWith(`/apis/${apiVersion()}/experiments`) &&
+              url.pathname.endsWith(`/apis/v2/experiments`) &&
               url.searchParams.get('namespace') === 'kfp-qualification-second'
             );
           });
@@ -818,7 +816,7 @@ export async function main() {
         const otherApp = await frame(otherPage);
         const deniedResponse = otherPage.waitForResponse((response) =>
           new URL(response.url()).pathname.endsWith(
-            `/apis/${apiVersion()}/runs/${resources.runs[0].run_id}`,
+            `/apis/v2/runs/${resources.runs[0].run_id}`,
           ),
         );
         await otherApp.goto(`${uiBase}#/runs/details/${resources.runs[0].run_id}`);

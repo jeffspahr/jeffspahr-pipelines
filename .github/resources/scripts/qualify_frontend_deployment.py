@@ -16,7 +16,7 @@ import subprocess
 import time
 from pathlib import Path
 
-LEGACY_SHA = '02cbc725ac9ddcd950f4400d8355dd78bfcd6c57'
+LEGACY_SHA = 'add0b3e85080e972769134512758321152d008b1'
 MANIFESTS_SHA = '88716b3f7f62b12f98d82bcfc59635bb07e7845c'
 UI = 'ml-pipeline-ui'
 SIGNING = 'ml-pipeline-ui-tensorboard-proxy'
