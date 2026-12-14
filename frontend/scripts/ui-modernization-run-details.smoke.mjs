@@ -910,16 +910,17 @@ test('Run Details retries once and never shows prior attempt output under a new 
       (request) => new URL(request.url()).searchParams.get('podname') === 'retry-pod',
     );
     runPending.release();
-    await retryLogs;
+    const retryRequest = await retryLogs;
     await page.getByText('Loading component logs…', { exact: true }).waitFor();
     assert.equal(await page.getByText('executor attempt one', { exact: true }).count(), 0);
     await changeTask(page, 'preprocess');
     await logs(page, 'artifact executor output');
-    const completed = page.waitForResponse(
-      (response) => new URL(response.url()).searchParams.get('podname') === 'retry-pod',
-    );
+    // Switching tasks aborts the previous log read. An intercepted request can
+    // still receive the fixture response if the browser completes it first.
     logsPending.release();
-    await completed;
+    const response = await retryRequest.response();
+    if (response) assert.equal(response.status(), 200);
+    else assert.match(retryRequest.failure()?.errorText ?? '', /abort|cancel/i);
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
