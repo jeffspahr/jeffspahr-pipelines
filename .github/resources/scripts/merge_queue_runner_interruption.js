@@ -17,11 +17,19 @@ const TESTS = new Set(['e2e-test.yml', 'e2e-test-frontend.yml', 'api-server-test
   .map(name => `.github/workflows/${name}`));
 const bot = actor => actor?.id === 41898282 && actor.login === 'github-actions[bot]' && actor.type === 'Bot';
 
-// Three five-minute sweep intervals for recovery and one additional minute
-// for a request in flight. Start when the final job finishes, since GitHub
+// Bound recovery independently of delayed or displaced sweeps. Allow one
+// minute for handoff. Start when the final job finishes, since GitHub
 // cannot rerun an interrupted matrix job while a sibling is still running.
 const RETRY_WINDOW_MS = 15 * 60_000;
 const HANDOFF_MS = 60_000;
+
+// The run update is only a fallback for a failed job-history read. It can
+// defer publication briefly but never authorize a rerun.
+function awaitingJobHistory(run, now) {
+  const updated = Date.parse(run.updated_at);
+  return Number.isFinite(updated) && new Date(updated).toISOString().replace('.000Z', 'Z') === run.updated_at &&
+    updated <= now && now < updated + RETRY_WINDOW_MS + HANDOFF_MS;
+}
 
 async function interruptedJob(github, repo, group, run) {
   if (!TESTS.has(run.path) || run.event !== 'workflow_dispatch' || !bot(run.actor) ||
@@ -54,15 +62,17 @@ async function recoveryPending(github, repo, group, job, now, core) {
   if (now < job.completed) return false;
   if (now < job.deadline + HANDOFF_MS) return true;
 
+  let readingWriter = false;
   try {
     const statuses = await github.paginate(github.rest.repos.listCommitStatusesForRef,
       {...repo, ref:group.head, per_page:100});
     const receipt = statuses.find(s => s.context === RECEIPT && bot(s.creator) && s.state === 'pending');
-    const match = /^Reserved recovery for job ([1-9]\d*) by run ([1-9]\d*) attempt ([1-9]\d*)\.$/.exec(receipt?.description);
+    const match = /^Reserved recovery for job ([1-9]\d*) by run ([1-9]\d*) attempt ([1-9]\d*)(?: job ([1-9]\d*))?\.$/.exec(receipt?.description);
     if (!match || match[1] !== String(job.id)) return false;
     const runId = Number(match[2]);
     const attempt = Number(match[3]);
     if (!Number.isSafeInteger(runId) || !Number.isSafeInteger(attempt)) return false;
+    readingWriter = true;
     const {data: writer} = await github.rest.actions.getWorkflowRunAttempt({
       ...repo, run_id:runId, attempt_number:attempt,
     });
@@ -71,8 +81,16 @@ async function recoveryPending(github, repo, group, job, now, core) {
         !['.github/workflows/merge-queue-recovery.yml', '.github/workflows/ci-checks.yml'].includes(writer.path)) {
       return false;
     }
-    return writer.status !== 'completed';
-  } catch {
+    if (writer.status === 'completed') return false;
+    // Receipts from before job-level tracking belong to the full attempt.
+    if (!match[4]) return true;
+    const jobId = Number(match[4]);
+    if (!Number.isSafeInteger(jobId)) return false;
+    const {data: owner} = await github.rest.actions.getJobForWorkflowRun({...repo, job_id:jobId});
+    return owner.id === jobId && owner.run_id === runId && owner.run_attempt === attempt &&
+      owner.status !== 'completed';
+  } catch (error) {
+    if (readingWriter && error.status === 404) return false;
     // Do not evict a candidate on an inconclusive lookup. A newer attempt
     // still takes precedence, and the next sweep repeats this check.
     core.warning('Cannot verify hosted runner recovery ownership. Rechecking on the next sweep.');
@@ -80,4 +98,4 @@ async function recoveryPending(github, repo, group, job, now, core) {
   }
 }
 
-module.exports = {bot, interruptedJob, RECEIPT, recoveryPending};
+module.exports = {awaitingJobHistory, bot, interruptedJob, RECEIPT, recoveryPending};

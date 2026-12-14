@@ -50,11 +50,13 @@ async function recoverRunner({github, context, group, core, expected, runs, stat
   };
   if (!await valid()) return;
   const attempt = Number(process.env.GITHUB_RUN_ATTEMPT);
+  const writerJob = Number(process.env.QUEUE_WRITER_JOB_ID);
   if (!Number.isSafeInteger(context.runId) || context.runId < 1 ||
+      !Number.isSafeInteger(writerJob) || writerJob < 1 ||
       !Number.isSafeInteger(attempt) || attempt < 1) throw new Error('Missing recovery writer identity');
   // Reserve first. A lost API response must never create a retry loop.
   await github.rest.repos.createCommitStatus({...repo, sha:group.head, context:RECEIPT, state:'pending',
-    description:`Reserved recovery for job ${job.id} by run ${context.runId} attempt ${attempt}.`});
+    description:`Reserved recovery for job ${job.id} by run ${context.runId} attempt ${attempt} job ${writerJob}.`});
   if (!await valid()) return;
   await github.request('POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun',
     {...repo, job_id:job.id, request:{retries:0}});

@@ -109,8 +109,8 @@ GitHub still enforces DCO and the other configured required checks.
 
 Before automatic admission, the controller checks for dependency manifests or
 lockfiles (including GitHub workflow and action definitions) changed by both the incoming PR and an earlier PR in the same queue.
-The check also covers `.github/resources/ci-workflow-inventory.json` on
-branches that still track it. On `main`, keep the workflow YAML edits and
+The check also covers `.github/resources/ci-workflow-inventory.json` for
+PRs whose base predates its deletion. On `main`, keep the workflow YAML edits and
 drop that generated file when updating older PRs. Queue cleanup regenerates
 the inventory in memory without writing to the PR branch.
 Two PRs can edit the same file and merge cleanly. For an overlap, the controller
@@ -320,7 +320,13 @@ Recovery requires the dispatch API budget and rechecks the queue, refs, policy
 and latest attempt around a `ci-queue-runner-recovery` reservation. An ambiguous
 response consumes the reservation. A rerun still needs the ordinary CI verdict.
 
-The writer has 15 minutes (three nominal sweep intervals) to request the retry.
+The scheduled writer has 15 minutes to request the retry. The five-minute
+cron is best effort. On December 14, 2026, observed starts were 8–15 minutes
+apart and event-driven admission displaced pending scheduled jobs in the
+shared concurrency group. Gaps between writers reached about 40 minutes.
+Admission events do not retry interrupted jobs. A missed window requires
+manual investigation. The shared group serializes admission and dispatch,
+including writes beyond the runner retry reservation.
 The clock starts at the last job completion in the first attempt, since a long
 matrix sibling can prevent an earlier retry. All completion timestamps must
 be valid. The writer checks the deadline again after reserving the retry.
@@ -331,14 +337,20 @@ covers the retry window and one minute for the reservation to become visible.
 Publishers check the job signature without reading annotations, so an
 interruption lacking the required annotation may also wait, but cannot retry.
 
-The reservation records the interrupted job ID and the scheduled writer's
-workflow run ID and attempt number. After the initial window, both publishers
-look for that bot reservation on the exact candidate SHA. They defer the old
-failure while the recorded writer attempt is active, even if the retry request
-takes longer than one minute. A later rerun of the writer cannot extend the
-hold. An inconclusive reservation or writer read leaves the gate pending for
-the next sweep. A completed writer with no retry releases the hold.
+If the first attempt's job history cannot be read, a recent workflow update
+can defer the verdict for up to 16 minutes from that update. This fallback
+never authorizes a retry. Missing or invalid update times cannot extend it.
 
+The reservation records the interrupted job ID and the scheduled writer's
+run ID, attempt number and job ID. After the initial window, both publishers
+check the bot reservation on the exact candidate SHA. A retry request still in
+flight keeps the gate pending while that writer job is active. Other jobs in
+the workflow and later attempts cannot prolong the hold. Older reservations
+without a job ID retain their original run-attempt scope. A completed or
+deleted writer releases the hold. Inconclusive reads are checked again on
+the next sweep.
+
+Scheduled dispatch leaves publication to the independent publishers.
 The publisher reads the candidate workflow run directly after checking the
 writer. A live or successful retry awaits full verification. A failed retry
 is terminal, even if the writer is still running. If queue positions are

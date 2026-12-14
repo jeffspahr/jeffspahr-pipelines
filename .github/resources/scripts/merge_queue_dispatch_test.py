@@ -280,9 +280,10 @@ const core = {{setFailed:message=>operations.push({{route:"setFailed",message}})
 const workspaceRoot = {json.dumps(str(root))};
 process.env.GITHUB_WORKSPACE = f.omitRoot ? workspaceRoot : workspaceRoot + '/unused';
 process.env.GITHUB_RUN_ATTEMPT = '2';
+process.env.QUEUE_WRITER_JOB_ID = '789';
 gate[f.method]({{github, context:{{eventName:f.eventName || 'schedule',payload:f.payload || {{}},repo:{{owner:'owner',repo:'repo'}},runId:123}},
   workflowPaths:new Set(f.workflowFiles.map(file=>file.path)), group:f.group, ...(f.omitRoot ? {{}} : {{root:workspaceRoot}}), core, loadInventory,
-  queueOnly:f.queueOnly, now:()=>Date.parse(
+  queueOnly:f.queueOnly, publish:f.publish, now:()=>Date.parse(
     writes.length && f.nowAfterWrite || {json.dumps(NOW)})}})
 .then(result=>console.log(JSON.stringify({{result,workspaceRoot,summaries,writes,dispatches,requests,inventoryRequests,operations,peakWrites,activeDispatches,peakDispatches,completedDispatches}})))
 .catch(error=>console.log(JSON.stringify({{error:error.message,workspaceRoot,summaries,writes,dispatches,requests,inventoryRequests,operations,peakWrites,activeDispatches,peakDispatches,completedDispatches}})));
@@ -345,7 +346,7 @@ class QueueRecoveryTest(unittest.TestCase):
         self.assertEqual(result['writes'][0]['state'], 'pending')
         self.assertEqual(
             result['writes'][0]['description'],
-            'Reserved recovery for job 741 by run 123 attempt 2.',
+            'Reserved recovery for job 741 by run 123 attempt 2 job 789.',
         )
         # A long-running sibling delays retry eligibility for the whole matrix.
         slow = dict(job, id=742, conclusion='success')
@@ -354,13 +355,24 @@ class QueueRecoveryTest(unittest.TestCase):
         self.assertEqual(
             [op['route'] for op in delayed['operations']], ['status', 'retry']
         )
-        # The list API still reports the failed first attempt after the POST.
-        sweep = dispatch(method='dispatchCandidates', **fixture)
+        # The production sweep leaves publication to independent readers.
+        sweep = dispatch(method='dispatchCandidates', publish=False, **fixture)
         self.assertNotIn('error', sweep)
         self.assertEqual(
             [op['route'] for op in sweep['operations']], ['status', 'retry']
         )
         self.assertEqual(sweep['writes'], result['writes'])
+        # A standalone caller that cannot retry must publish on its own clock.
+        waiting = dispatch(
+            method='dispatchCandidates',
+            **{
+                **fixture,
+                'annotations': [],
+                'latestRun': run,
+            },
+        )
+        self.assertNotIn('error', waiting)
+        self.assertEqual(waiting['writes'][-1]['state'], 'pending', waiting)
         for change in [
             dict(eventName='workflow_run'),
             dict(statuses=[dict(receipt, created_at='2026-11-01T12:00:01Z')]),

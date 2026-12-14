@@ -165,6 +165,8 @@ jobs:
           python-version: '3.13'
       - name: Install workflow parser for PR architecture selection
         if: github.event_name == 'pull_request'
+        # The planner builds both architectures if the parser is unavailable.
+        continue-on-error: true
         run: python3 -m pip install -r .github/scripts/requirements.txt
       - name: Select required architectures
         id: plan

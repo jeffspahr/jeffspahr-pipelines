@@ -1,6 +1,6 @@
 # Copyright 2026 The Kubeflow Authors
 # SPDX-License-Identifier: Apache-2.0
-"""Detect sustained Kind storage stalls before nested tests."""
+"""Detect sustained Kind storage stalls before Essential and nested pipeline tests."""
 
 import datetime as dt
 import json

@@ -25,7 +25,7 @@ const DEPENDENCIES = new Set([
 function isDependencyPath(path) {
   if (typeof path !== 'string') return false;
   const name = path.split('/').pop();
-  // Older release branches still track the generated trigger inventory.
+  // Include PRs whose base predates deletion of the generated inventory.
   return path === '.github/resources/ci-workflow-inventory.json' ||
     /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path) ||
     /^\.github\/actions\/.+\/action\.ya?ml$/.test(path) || DEPENDENCIES.has(name) || /^(?:[\w.-]+-)?requirements(?:[-.][\w.-]+)?\.(?:in|txt)$/.test(name);

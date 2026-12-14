@@ -95,9 +95,14 @@ const github = {{
     }}}},
     actions: {{listWorkflowRunsForRepo: 'runs',
       getWorkflowRunAttempt: async options => {{
-        if (fixture.writerError) throw new Error('Writer API unavailable');
+        if (fixture.writerError) throw Object.assign(new Error('Writer API unavailable'), {{status:fixture.writerError}});
         if (options.run_id !== 456 || options.attempt_number !== 2) throw new Error('Wrong writer');
         return {{data:fixture.writer}};
+      }},
+      getJobForWorkflowRun: async options => {{
+        if (fixture.writerJobError) throw Object.assign(new Error('Job unavailable'), {{status:fixture.writerJobError}});
+        if (options.job_id !== 789) throw new Error('Wrong writer job');
+        return {{data:fixture.writerJob}};
       }},
       listJobsForWorkflowRunAttempt: async () => {{
         if (fixture.jobsError) throw new Error('Jobs API unavailable');
@@ -134,6 +139,7 @@ const github = {{
     }}
     if (route === 'receipts') {{
       if (options.ref !== {json.dumps(HEAD)}) throw new Error('Wrong candidate');
+      if (fixture.receiptsError) throw Object.assign(new Error('Statuses unavailable'), {{status:fixture.receiptsError}});
       return fixture.receipts || [];
     }}
     if (route !== 'runs') throw new Error('Unexpected API route: ' + route);
@@ -770,13 +776,36 @@ class MergeGroupTest(unittest.TestCase):
                         result,
                     )
 
+            for now, verdict in [
+                ('2026-11-01T12:15:59Z', 'pending'),
+                ('2026-11-01T12:16:00Z', 'failure'),
+            ]:
+                with self.subTest(scheduled=bool(source), unavailable=now):
+                    latest = dict(run, updated_at=job['completed_at'])
+                    result = reconcile(
+                        **{
+                            **options,
+                            **source,
+                            'now': now,
+                            'jobsError': True,
+                            'liveRuns': {100: latest},
+                        }
+                    )
+                    self.assertEqual(
+                        [verdict],
+                        [w['state'] for w in result['writes']],
+                        result,
+                    )
+                    if verdict == 'pending':
+                        self.assertNotIn('error', result)
+
         # The retry POST started before the deadline and is still in flight
         # after the nominal handoff. Both publishers still see attempt 1.
         receipt = dict(
             context='ci-queue-runner-recovery',
             creator=run['actor'],
             state='pending',
-            description='Reserved recovery for job 741 by run 456 attempt 2.',
+            description='Reserved recovery for job 741 by run 456 attempt 2 job 789.',
         )
         writer = dict(
             id=456,
@@ -786,6 +815,7 @@ class MergeGroupTest(unittest.TestCase):
             repository={'full_name': 'owner/repo'},
             status='in_progress',
         )
+        owner = dict(id=789, run_id=456, run_attempt=2, status='in_progress')
         wrong_job = dict(
             receipt, description=receipt['description'].replace('741', '999')
         )
@@ -823,7 +853,27 @@ class MergeGroupTest(unittest.TestCase):
                     'failure',
                 ),
                 (dict(liveRuns={100: dict(run, run_attempt=2)}), 'failure'),
-                (dict(writerError=True), 'pending'),
+                (dict(receiptsError=404), 'pending'),
+                (dict(writerError=503), 'pending'),
+                (dict(writerError=404), 'failure'),
+                (dict(writerJobError=503), 'pending'),
+                (dict(writerJobError=404), 'failure'),
+                (dict(writerJob=dict(owner, status='completed')), 'failure'),
+                (dict(writerJob=dict(owner, run_id=457)), 'failure'),
+                (dict(writerJob=dict(owner, run_attempt=3)), 'failure'),
+                (dict(writerJob=dict(owner, id=790)), 'failure'),
+                # Legacy receipts still hold until the run completes.
+                (
+                    dict(
+                        receipts=[
+                            dict(
+                                receipt,
+                                description='Reserved recovery for job 741 by run 456 attempt 2.',
+                            )
+                        ]
+                    ),
+                    'pending',
+                ),
                 (
                     dict(
                         writer=dict(writer, status='completed'),
@@ -842,6 +892,7 @@ class MergeGroupTest(unittest.TestCase):
                             'now': '2026-11-01T12:17:30Z',
                             'receipts': [receipt],
                             'writer': writer,
+                            'writerJob': owner,
                             **changes,
                         }
                     )

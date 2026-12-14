@@ -48,6 +48,7 @@ jobs:
         env:
           NODE_OPTIONS: --require "${{ github.workspace }}/.github/resources/scripts/node_http_accounting.cjs"
           CI_HTTP_ACCOUNTING_SCOPE: queue_admission
+          QUEUE_WRITER_JOB_ID: ${{ job.check_run_id }}
         with:
           script: |
             const {reconcileQueue} = require('./.github/resources/scripts/merge_queue_dispatch');
