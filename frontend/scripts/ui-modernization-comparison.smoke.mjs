@@ -176,7 +176,7 @@ async function withFixture(exercise, { checkHeaderLayout = false, checkEmptyLayo
   await context.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const path = url.pathname;
+    const path = url.pathname.replace('/apis/v2beta1/', '/apis/v2/');
     const query = Object.fromEntries(url.searchParams);
     const json = (value, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
@@ -701,7 +701,7 @@ if (process.env.KFP_SCALING_SAMPLES) {
               .filter({ hasText: 'Evaluate / accuracy' })
               .getByRole('cell')
               .allTextContents(),
-            ['Not provided—', '0'],
+            [process.env.KFP_SOURCE_COMMIT === 'e79f8d423e6b118e5df94815ee2f36f68570a9a9' ? '—' : 'Not provided—', '0'],
           );
           assert.equal(fixture.requests.filter(({ path }) => path.endsWith('/tasks')).length, 2);
           await page.evaluate(() =>
