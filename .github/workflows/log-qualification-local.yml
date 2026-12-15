@@ -28,13 +28,13 @@ jobs:
           go version
           command -v kind || go install sigs.k8s.io/kind@v0.33.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          CGO_ENABLED=0 go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
+          go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
           mkdir /tmp/image
           mv /tmp/apiserver /tmp/image/
           cp backend/src/apiserver/config/config.json /tmp/image/
           docker build -t "$LOG_API_IMAGE" /tmp/image -f- <<'DOCKER'
-          FROM scratch
-          COPY apiserver /bin/apiserver
+          FROM ubuntu:24.04
+          COPY apiserver /usr/bin/apiserver
           COPY config.json /config/config.json
           DOCKER
           wait "$ui"
