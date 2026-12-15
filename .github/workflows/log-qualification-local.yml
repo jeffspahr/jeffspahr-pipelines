@@ -58,7 +58,7 @@ jobs:
         run: |
           suite=test/frontend-integration-test/log-load
           "$suite/run.sh" >evidence/gates.jsonl 2>/tmp/gates.log || {
-            tail -80 /tmp/gates.log
+            tail -80 /tmp/gates.log | tee evidence/gates-errors.txt
             exit 1
           }
           grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections)' /tmp/gates.log | tee evidence/gates-db.txt
@@ -72,6 +72,7 @@ jobs:
       - name: Test real submissions and log polling
         env:
           SUBMIT: '1'
+          BURST: '1'
         run: |
           set -euo pipefail
           suite=test/frontend-integration-test/log-load
