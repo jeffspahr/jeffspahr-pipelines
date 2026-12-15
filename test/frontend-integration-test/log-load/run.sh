@@ -177,8 +177,10 @@ done
 
 start_api() {
   local mode=$1 db_ip store_ip
+  local namespace='valueFrom: {fieldRef: {fieldPath: metadata.namespace}}'
   local layout=''
   if [[ $mode == false ]]; then
+    namespace="value: logs-a"
     # Standalone opts into the same partitioned layout multi-user uses by default.
     layout='private-artifacts/{{workflow.namespace}}/{{workflow.name}}/{{workflow.creationTimestamp.Y}}/{{workflow.creationTimestamp.m}}/{{workflow.creationTimestamp.d}}/{{pod.name}}'
   fi
@@ -218,7 +220,8 @@ spec:
     - {name: POD_LOG_CONTAINER_NAME, value: main}
     - {name: KUBEFLOW_USERID_HEADER, value: kubeflow-userid}
     - {name: KUBEFLOW_USERID_PREFIX, value: ""}
-    - {name: POD_NAMESPACE, value: logs-a}
+    - {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+    - {name: POD_NAMESPACE, $namespace}
     readinessProbe:
       httpGet: {path: /apis/v2/healthz, port: 8888}
       periodSeconds: 3
