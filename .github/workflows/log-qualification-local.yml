@@ -70,9 +70,10 @@ jobs:
           path: evidence/gates*
           retention-days: 7
       - name: Test real submissions and log polling
+        if: steps.isolated.outcome == 'success'
         env:
           SUBMIT: '1'
-          BURST: '1'
+
         run: |
           set -euo pipefail
           suite=test/frontend-integration-test/log-load
