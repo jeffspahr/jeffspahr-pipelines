@@ -308,6 +308,21 @@ func (c *storedWorkflowIdentityCache) delete(runID string) {
 	c.recency.Remove(entry.element)
 }
 
+// NewLogResourceManager shares storage with the main API but uses dedicated
+// client-go rate limiters for log traffic, including authentication.
+func NewLogResourceManager(c ClientManagerInterface, core client.KubernetesCoreInterface, sar client.SubjectAccessReviewInterface, authenticators []kfpauth.Authenticator) *ResourceManager {
+	return &ResourceManager{
+		experimentStore:           c.ExperimentStore(),
+		resourceReferenceStore:    c.ResourceReferenceStore(),
+		runStore:                  c.RunStore(),
+		logArchive:                c.LogArchive(),
+		objectStore:               c.ObjectStore(),
+		k8sCoreClient:             core,
+		subjectAccessReviewClient: sar,
+		authenticators:            authenticators,
+	}
+}
+
 func NewResourceManager(clientManager ClientManagerInterface, options *ResourceManagerOptions) *ResourceManager {
 	rm := &ResourceManager{
 		experimentStore:           clientManager.ExperimentStore(),
@@ -1709,14 +1724,14 @@ var ErrLogSourceUnavailable = errors.New("log source is unavailable")
 // ReadLog reads an imported archive or tries a live pod before an archive.
 // Only a missing pod or log stream can select the archive before the first byte.
 func (r *ResourceManager) ReadLog(ctx context.Context, runId string, nodeId string, follow bool, dst io.Writer) error {
-	run, err := r.GetRun(runId)
+	run, err := r.runStore.GetRunWithoutTasks(ctx, runId)
 	if err != nil {
 		return util.NewBadRequestError(err, "Failed to read logs for run %v due to run fetching error", runId)
 	}
 	if run.ImportedFrom != "" {
 		// The source execution is historical: even a matching local Pod must
 		// never be read. Only the configured, authorized archive partition applies.
-		identity, err := r.runLogArchiveContext(run)
+		identity, err := r.runLogArchiveContext(ctx, run)
 		if err != nil {
 			return err
 		}
@@ -1726,7 +1741,7 @@ func (r *ResourceManager) ReadLog(ctx context.Context, runId string, nodeId stri
 		}
 		return r.readRunLogFromArchive(ctx, string(run.WorkflowRuntimeManifest), nodeId, dst, identity)
 	}
-	namespace, err := r.getNamespaceFromRunId(runId)
+	namespace, err := r.runNamespace(ctx, run)
 	if err != nil {
 		return util.NewBadRequestError(err, "Failed to read logs for run %v due to namespace fetching error", runId)
 	}
@@ -1740,7 +1755,7 @@ func (r *ResourceManager) ReadLog(ctx context.Context, runId string, nodeId stri
 	}
 	var identity *RunLogArchiveContext
 	if common.IsMultiUserMode() {
-		identity, err = r.runLogArchiveContext(run)
+		identity, err = r.runLogArchiveContext(ctx, run)
 		if err != nil {
 			return err
 		}
@@ -4215,21 +4230,25 @@ func (r *ResourceManager) isAuthorized(ctx context.Context, resourceAttributes *
 
 // Fetches namespace that an experiment belongs to.
 func (r *ResourceManager) GetNamespaceFromExperimentId(experimentId string) (string, error) {
-	if experimentId == "" {
+	return r.namespaceFromExperiment(context.Background(), experimentId)
+}
+
+func (r *ResourceManager) namespaceFromExperiment(ctx context.Context, experimentID string) (string, error) {
+	if experimentID == "" {
 		return "", nil
 	}
-	experiment, err := r.GetExperiment(experimentId)
+	experiment, err := r.experimentStore.GetExperimentContext(ctx, experimentID)
 	if err != nil {
-		return "", util.Wrapf(err, "Failed to fetch namespace from experiment %v", experimentId)
+		return "", util.Wrapf(err, "Failed to fetch namespace from experiment %v", experimentID)
 	}
 	if experiment.Namespace == "" {
 		if common.IsMultiUserMode() {
-			namespaceRef, err := r.resourceReferenceStore.GetResourceReference(experimentId, model.ExperimentResourceType, model.NamespaceResourceType)
+			namespaceRef, err := r.resourceReferenceStore.GetResourceReferenceContext(ctx, experimentID, model.ExperimentResourceType, model.NamespaceResourceType)
 			if err != nil {
-				return "", util.Wrapf(err, "Failed to fetch namespace from experiment %v due to resource references fetching error", experimentId)
+				return "", util.Wrapf(err, "Failed to fetch namespace from experiment %v due to resource references fetching error", experimentID)
 			}
 			if namespaceRef == nil || namespaceRef.ReferenceUUID == "" {
-				return "", util.NewInternalServerError(util.NewNotFoundError(errors.New("Namespace is empty"), "Experiment's namespace was not found"), "Failed to fetch a namespace for experiment %v in multi-user mode", experimentId)
+				return "", util.NewInternalServerError(util.NewNotFoundError(errors.New("Namespace is empty"), "Experiment's namespace was not found"), "Failed to fetch a namespace for experiment %v in multi-user mode", experimentID)
 			}
 			experiment.Namespace = namespaceRef.ReferenceUUID
 		} else {
@@ -4250,10 +4269,14 @@ func (r *ResourceManager) getNamespaceFromRunId(runId string) (string, error) {
 
 // getNamespaceFromRun uses persisted run ownership, falling back to legacy experiment references.
 func (r *ResourceManager) getNamespaceFromRun(run *model.Run) (string, error) {
+	return r.runNamespace(context.Background(), run)
+}
+
+func (r *ResourceManager) runNamespace(ctx context.Context, run *model.Run) (string, error) {
 	if !r.IsEmptyNamespace(run.Namespace) {
 		return run.Namespace, nil
 	}
-	namespace, err := r.GetNamespaceFromExperimentId(run.ExperimentId)
+	namespace, err := r.namespaceFromExperiment(ctx, run.ExperimentId)
 	if err != nil {
 		return "", util.Wrapf(err, "Failed to fetch namespace from run %v", run.UUID)
 	}
