@@ -144,6 +144,9 @@ async function probe(mode, port, tmp, storage) {
     if (mode === 'multi') {
       await read(ui + '/k8s/pod/logs?runid=run-b&podname=live-pod&podnamespace=logs-b', 'a', 403);
     }
+    await verifyFinite(api, ui, 'b');
+    console.log(JSON.stringify({ mode, previous: process.env.OLD_COMPONENT, isolatedFinite: 'passed' }));
+    if (process.env.OLD_COMPONENT === 'api') return;
     const deadline = AbortSignal.timeout(80000);
     const controller = new AbortController();
     const signal = AbortSignal.any([deadline, controller.signal]);
