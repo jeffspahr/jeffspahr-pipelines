@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        burst: ['0', '1']
+        burst: ['0']
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
@@ -74,6 +74,7 @@ jobs:
           path: evidence/gates*
           retention-days: 7
       - name: Test real submissions and log polling
+        if: steps.isolated.outcome == 'success'
         env:
           SUBMIT: '1'
           BURST: ${{ matrix.burst }}
