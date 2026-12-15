@@ -223,7 +223,12 @@ spec:
       httpGet: {path: /apis/v2/healthz, port: 8888}
       periodSeconds: 3
 YAML
-  kubectl wait --for=condition=Ready "pod/$pod" --timeout=120s
+  kubectl wait --for=condition=Ready "pod/$pod" --timeout=120s || {
+    kubectl get pods -o wide
+    kubectl get events --field-selector "involvedObject.name=$pod" | tail -8
+    kubectl logs "$pod" --tail=120 | grep -Ei 'fatal|fail|error|panic|^F[0-9]|initialized' | grep -Eiv 'secret|password|dsn|mysql:|@tcp' | head -18 || true
+    return 1
+  }
   forward "$pod" 8888
 }
 

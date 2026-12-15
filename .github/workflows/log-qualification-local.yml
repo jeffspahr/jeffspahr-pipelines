@@ -28,14 +28,14 @@ jobs:
           go version
           command -v kind || go install sigs.k8s.io/kind@v0.33.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
+          CGO_ENABLED=0 go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
           mkdir /tmp/image
           mv /tmp/apiserver /tmp/image/
-          cp -R backend/src/apiserver/config /tmp/image/
+          cp backend/src/apiserver/config/config.json /tmp/image/
           docker build -t "$LOG_API_IMAGE" /tmp/image -f- <<'DOCKER'
-          FROM ubuntu:24.04
+          FROM scratch
           COPY apiserver /bin/apiserver
-          COPY config/ /config/
+          COPY config.json /config/config.json
           DOCKER
           wait "$ui"
           docker image inspect "$LOG_API_IMAGE" --format '{{.Id}}'
@@ -46,6 +46,7 @@ jobs:
           kind version
           kubectl version --client
           git rev-parse HEAD
+          docker run --rm --entrypoint /bin/apiserver "$LOG_API_IMAGE" -help >/tmp/flags.txt 2>&1 || { head -10 /tmp/flags.txt; grep -q config /tmp/flags.txt; }
           nproc
           free -h
       - name: Isolate UI and test tenant contention and rollback
