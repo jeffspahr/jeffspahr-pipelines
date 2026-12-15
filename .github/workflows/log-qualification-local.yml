@@ -7,6 +7,10 @@ permissions:
 jobs:
   test:
     if: github.repository == 'jeffspahr/jeffspahr-pipelines'
+    strategy:
+      fail-fast: false
+      matrix:
+        burst: ['0', '1']
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
@@ -66,14 +70,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: smoke
+          name: smoke-${{ matrix.burst }}
           path: evidence/gates*
           retention-days: 7
       - name: Test real submissions and log polling
-        if: steps.isolated.outcome == 'success'
         env:
           SUBMIT: '1'
-
+          BURST: ${{ matrix.burst }}
         run: |
           set -euo pipefail
           suite=test/frontend-integration-test/log-load
@@ -87,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: log-results
+          name: log-results-${{ matrix.burst }}
           path: evidence/
           retention-days: 7
       - name: Require clean workload
