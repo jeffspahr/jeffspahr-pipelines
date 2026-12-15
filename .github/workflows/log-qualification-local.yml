@@ -40,23 +40,41 @@ jobs:
           wait "$ui"
           docker image inspect "$LOG_API_IMAGE" --format '{{.Id}}'
           df -h .
-      - name: Poll and burst
+      - name: Validate fixture
+        run: |
+          node --test test/frontend-integration-test/log-load/*.test.mjs
+          kind version
+          kubectl version --client
+          git rev-parse HEAD
+          nproc
+          free -h
+      - name: Isolate UI and test tenant contention and rollback
+        id: isolated
+        continue-on-error: true
+        env:
+          GATES: '1'
+          LOG_FOLLOW_LIMIT: '4'
+        run: |
+          suite=test/frontend-integration-test/log-load
+          "$suite/run.sh" >evidence/gates.jsonl 2>/tmp/gates.log || {
+            tail -80 /tmp/gates.log
+            exit 1
+          }
+          grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections)' /tmp/gates.log | tee evidence/gates-db.txt
+          cat evidence/gates.jsonl
+      - name: Test real submissions and log polling
+        env:
+          SUBMIT: '1'
         run: |
           set -euo pipefail
           suite=test/frontend-integration-test/log-load
-          kind version
-          kubectl version --client
-          for scenario in poll burst; do
-            export BURST=0
-            if [[ "$scenario" == burst ]]; then export BURST=1; fi
-            "$suite/run.sh" >"evidence/$scenario.jsonl" 2>"/tmp/$scenario.log" || {
-              tail -50 "/tmp/$scenario.log"
-              exit 1
-            }
-            grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections)' "/tmp/$scenario.log" | tee "evidence/$scenario-db.txt"
-            node "$suite/report.mjs" <"evidence/$scenario.jsonl" >"evidence/$scenario.md" || touch evidence/unqualified
-            cat "evidence/$scenario.md" >> "$GITHUB_STEP_SUMMARY"
-          done
+          "$suite/run.sh" >evidence/poll.jsonl 2>/tmp/poll.log || {
+            tail -80 /tmp/poll.log
+            exit 1
+          }
+          grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections)' /tmp/poll.log | tee evidence/poll-db.txt
+          node "$suite/report.mjs" <evidence/poll.jsonl >evidence/poll.md || touch evidence/unqualified
+          cat evidence/poll.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -64,4 +82,4 @@ jobs:
           path: evidence/
           retention-days: 7
       - name: Require clean workload
-        run: test ! -e evidence/unqualified
+        run: test ! -e evidence/unqualified && test '${{ steps.isolated.outcome }}' = success
