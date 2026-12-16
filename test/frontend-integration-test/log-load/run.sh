@@ -62,6 +62,7 @@ kubectl create clusterrolebinding logs-review --clusterrole=logs-review --servic
 for tenant in a b; do
   ns="logs-$tenant"
   kubectl create namespace "$ns"
+  kubectl -n "$ns" wait --for=create serviceaccount/default --timeout=60s
   if [[ ${SUBMIT:-0} == 1 ]]; then
     kubectl -n "$ns" create serviceaccount pipeline-runner
     kubectl -n "$ns" create role submit-workflows --verb=create --resource=workflows.argoproj.io
