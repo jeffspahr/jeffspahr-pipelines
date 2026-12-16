@@ -21,7 +21,7 @@ cleanup() {
   # Keep client-side rate-limit evidence with the fixture log, before teardown.
   for api in api-true-main api-false-main; do
     echo "Kubernetes client waits for $api"
-    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep -E '^(CONTROLTIME|REJECTION|STAGES|SQLPOOL|QUEUE) ' > "evidence/$BURST-$api.txt" || true
+    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep -E '^(CONTROLTIME|REJECTION|STAGES|SQLPOOL|WIRE|QUEUE) ' > "evidence/$BURST-$api.txt" || true
   done
   echo "MariaDB connection budget and cumulative pressure"
   kubectl exec -i logs-db --request-timeout=5s -- sh -c \
@@ -132,6 +132,7 @@ spec:
   containers:
   - name: mariadb
     image: mariadb:11.4
+    args: ["--slow-query-log=1", "--slow-query-log-file=/var/lib/mysql/fixed.log", "--long-query-time=0", "--log-output=FILE"]
     env:
     - name: MARIADB_DATABASE
       value: mlpipeline
@@ -214,6 +215,7 @@ spec:
     - {name: KFP_LOG_SAR_CLIENT_QPS, value: "$LOG_RATE"}
     - {name: KFP_LOG_POD_CLIENT_BURST, value: "20"}
     - {name: KFP_LOG_SAR_CLIENT_BURST, value: "20"}
+    - {name: FIXED_STUDY, value: "1"}
     - {name: LOG_LOOKUP_WAIT_MS, value: "$WAIT_MS"}
     - {name: LOG_LOOKUP_QUEUE, value: "8"}
     - {name: MULTIUSER, value: "$mode"}
@@ -248,7 +250,7 @@ standalone_port=$local_port
 # Healthz is local. Require the RPC gateway to serve the seeded list before timing it.
 for address in "$standalone_port" "$multi_port"; do
   curl -fsS --max-time 6 --retry 10 --retry-delay 1 --retry-all-errors \
-    -H 'kubeflow-userid: a@example.test' "http://$address:8888/apis/v2/runs?namespace=logs-a" \
+    -H 'kubeflow-userid: a@example.test' "http://$address:8888/apis/v2/runs?namespace=logs-a&sort_by=created_at%20asc&page_size=4" \
     -o "$tmp/list"
   grep -q '"run-a"' "$tmp/list"
 done
@@ -256,4 +258,26 @@ export LOAD_NODE=lognode
 mkdir "$tmp/static"
 cp frontend/index.html "$tmp/static/"
 
+snapshot() {
+  kubectl exec -i logs-db -- sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixture mlpipeline' <<'SQL'
+SELECT COUNT(*) FROM run_details;
+SELECT COUNT(*) FROM tasks;
+CHECKSUM TABLE run_details, tasks EXTENDED;
+SQL
+}
+snapshot > evidence/before.txt
 node test/frontend-integration-test/log-load/measure.mjs "$standalone_port" "$multi_port" "$archive_port" "$tmp" >&3
+snapshot > evidence/after.txt
+diff -u evidence/before.txt evidence/after.txt
+# Persist numeric statement timing only, never the SQL or arguments.
+kubectl exec logs-db -- cat /var/lib/mysql/fixed.log | python3 -c '
+import re,sys
+q=None
+for line in sys.stdin:
+    if line.startswith("# Query_time:"):
+        q=line.split()[2]
+    m=re.search(r"/\*fixed:([0-9]+-[0-9]+)\*/",line)
+    if m and q:
+        print(m[1],q)
+        q=None
+' > evidence/server.txt

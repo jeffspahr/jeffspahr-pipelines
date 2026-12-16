@@ -18,6 +18,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/kubeflow/pipelines/backend/src/apiserver/benchtrace"
+	"strings"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/golang/glog"
@@ -298,25 +300,44 @@ func (s *RunStore) ListRuns(
 	defer tx.Rollback()
 
 	endStage()
+	id, at := opts.Probe.Sample()
+	query := rowsSql
+	if id != "" {
+		query = strings.Replace(query, "SELECT ", "SELECT /*fixed:"+id+"*/ ", 1)
+	}
+	finishThread := opts.Probe.Thread()
 	endStage = opts.Probe.Span("rows")
-	rows, err := tx.Query(rowsSql, rowsArgs...)
+	endQuery := opts.Probe.Span("query")
+	rows, err := tx.Query(query, rowsArgs...)
+	endQuery()
 	if err != nil {
+		finishThread()
 		return errorF(err)
 	}
 	defer rows.Close()
-	if err := rows.Err(); err != nil {
-		return errorF(err)
-	}
-	runs, sortFields, err := s.scanRowsToRunsWithSortFields(rows)
-	if err != nil {
-		tx.Rollback()
-		return errorF(err)
-	}
-
-	// totalSize is -1 when the caller opted out of it via opts.SkipCount, since
-	// computing it requires a second, potentially expensive query that some
-	// callers (e.g. a paginated UI that never displays the total) don't need.
+	runs, sortFields, err := s.scanMeasured(rows, opts.Probe)
 	endStage()
+	finishThread()
+	if err != nil {
+		return errorF(err)
+	}
+	// Replay after the measured read, with no result rows sent. Keep
+	// non-replay requests for undisturbed end-to-end comparisons.
+	if id != "" && at/2000%2 == 1 {
+		var raw []byte
+		var plan struct {
+			Query struct {
+				Ms float64 `json:"r_total_time_ms"`
+			} `json:"query_block"`
+		}
+		stop := opts.Probe.Span("replay")
+		if err := tx.QueryRow("ANALYZE FORMAT JSON "+rowsSql, rowsArgs...).Scan(&raw); err == nil && json.Unmarshal(raw, &plan) == nil {
+			opts.Probe.Set("engine", int64(plan.Query.Ms*1000))
+		} else {
+			opts.Probe.Set("analysis_failed", 1)
+		}
+		stop()
+	}
 	endStage = opts.Probe.Span("count")
 	totalSize := -1
 	if !opts.SkipCount {
@@ -770,9 +791,19 @@ func (s *RunStore) scanRowsToRuns(rows *sql.Rows) ([]*model.Run, error) {
 }
 
 func (s *RunStore) scanRowsToRunsWithSortFields(rows *sql.Rows) ([]*model.Run, []map[string]interface{}, error) {
+	return s.scanMeasured(rows, nil)
+}
+func (s *RunStore) scanMeasured(rows *sql.Rows, probe *benchtrace.Trace) ([]*model.Run, []map[string]interface{}, error) {
 	var runs []*model.Run
 	var sortFields []map[string]interface{}
-	for rows.Next() {
+	for {
+		stop := probe.Span("next")
+		more := rows.Next()
+		stop()
+		if !more {
+			break
+		}
+		stop = probe.Span("scan")
 		var uuid, experimentUUID, displayName, name, storageState, namespace, serviceAccount, conditions, description, pipelineId,
 			pipelineName, pipelineSpecManifest, workflowSpecManifest, parameters, pipelineRuntimeManifest,
 			workflowRuntimeManifest string
@@ -821,6 +852,8 @@ func (s *RunStore) scanRowsToRunsWithSortFields(rows *sql.Rows) ([]*model.Run, [
 		}
 
 		err := rows.Scan(scanDest...)
+		stop()
+		stop = probe.Span("model")
 		if err != nil {
 			glog.Errorf("Failed to scan row into a run: %v", err)
 			return nil, nil, err
@@ -916,6 +949,7 @@ func (s *RunStore) scanRowsToRunsWithSortFields(rows *sql.Rows) ([]*model.Run, [
 		run = run.ToV2()
 		runs = append(runs, run)
 		sortFields = append(sortFields, rawSortFields)
+		stop()
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, err

@@ -13,6 +13,7 @@ import (
 
 type key struct{}
 type Trace struct {
+	id    string
 	mu    sync.Mutex
 	times map[string]int64
 }
@@ -22,7 +23,7 @@ func Begin(ctx context.Context) (context.Context, func()) {
 	if len(ids) == 0 {
 		return ctx, func() {}
 	}
-	t := &Trace{times: make(map[string]int64)}
+	t := &Trace{id: ids[0], times: make(map[string]int64)}
 	ctx = context.WithValue(ctx, key{}, t)
 	start := time.Now()
 	return ctx, func() {

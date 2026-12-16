@@ -59,7 +59,7 @@ function logCase(i, tenant) {
   };
 }
 
-function control(op, tenant) {
+function control(op, tenant, wide=false) {
   if (op === 'submit') {
     // Same inline pipeline shape as the API server's one-off run fixture.
     const data = {
@@ -84,12 +84,11 @@ function control(op, tenant) {
         },
       },
     };
-    return { op, tenant, path: '/apis/v2/runs', data };
+    return { op, tenant, wide, path: '/apis/v2/runs', data };
   }
-  // Keep the oldest seeded rows on page one as new runs accumulate.
-  const sort = submit ? '&sort_by=created_at%20asc&page_size=4' : '';
+  const sort = '&sort_by=created_at%20' + (wide ? 'desc' : 'asc') + '&page_size=4';
   const path = op === 'list' ? '?namespace=logs-' + tenant + sort : '/run-' + tenant + '/tasks';
-  return { op, tenant, path: '/apis/v2/runs' + path };
+  return { op, tenant, wide, path: '/apis/v2/runs' + path };
 }
 
 async function read(url, spec) {
@@ -131,7 +130,10 @@ async function read(url, spec) {
     } else {
       const data = JSON.parse(body);
       const items = op === 'list' ? data.runs : data.tasks;
-      if (!items?.some((item) => item.run_id === 'run-' + tenant)) row.error = 'missing fixture';
+      if (op === 'list' && spec.wide) {
+        const ids = [256,255,254,253].map(i=>'fixed-logs-'+tenant+'-'+i);
+        if (JSON.stringify(items?.map(item=>item.run_id)) !== JSON.stringify(ids)) row.error='wrong wide page';
+      } else if (!items?.some((item) => item.run_id === 'run-' + tenant)) row.error = 'missing fixture';
     }
   } catch (e) {
     row.error = e.cause?.code ?? e.name;
@@ -183,8 +185,8 @@ async function controls({backend, start, duration, id}){
   const jobs=[]
   for(let at=0; at<duration;at+=250){
     const tenant=(at/250)%2?'a':'b'
-    jobs.push(call(at,control('list',tenant)),call(at+100,control('tasks',tenant)))
-    if(at%1000===0)jobs.push(call(at+150,control('submit',at%2000?'b':'a')))
+    jobs.push(call(at,control('list',tenant,at%1000>=500)),call(at+100,control('tasks',tenant)))
+
   }
   await Promise.all(jobs)
   return rows
@@ -241,20 +243,12 @@ async function run({child,ui,backend}){
       const rows=await bg
       await sample()
       console.log(JSON.stringify({mode,id,start,end:now(),split,pattern,duration,n,span,logs,rows}))
-      assert.equal(rows.length,9*duration/1000)
+      assert.equal(rows.length,8*duration/1000)
       assert.equal(logs.length,n)
     }
     await window(true,'warm',10000,50)
-    await window(true,'baseline',60000,0)
-    for (const phase of reverse?['random','aligned']:['aligned','random']) {
-      await window(true,phase,60000,300)
+    for(const loaded of reverse?[true,false,false,true]:[false,true,true,false]){
+      await window(true,loaded?'random':'baseline',48000,loaded?240:0)
     }
-    await window(true,'recovery',60000,0)
-    for(let rep=0;rep<3;rep++){
-      const waves=[[10,0],[50,0],[100,0],[250,0],[50,1000],[50,5000]]
-      for (const [n,span] of reverse?waves.reverse():waves) await window(true,'wave',7000+span,n,span)
-    }
-    await window(true,'poll250',20000,500)
-    await window(true,'final',20000,0)
   }finally{driver.kill()}
 }

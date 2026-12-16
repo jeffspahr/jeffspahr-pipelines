@@ -11,17 +11,17 @@ jobs:
       fail-fast: false
       matrix:
         mode: ['multi','standalone']
-        wait: ['0','25']
+        replica: ['0','1']
         order: ['0','1']
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
       REVERSE: ${{ matrix.order }}
-      WAIT_MS: ${{ matrix.wait }}
+      WAIT_MS: '0'
       LOG_RATE: '10'
       SAR: '0'
       MODE: ${{ matrix.mode }}
-      SUBMIT: '1'
+      SUBMIT: '0'
       LOG_API_IMAGE: kfp-log-qualification:local
       GOPROXY: https://proxy.golang.org|direct
     steps:
@@ -74,12 +74,12 @@ jobs:
             }
             grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections|Cpus_allowed_list|10\.42\.)' /tmp/logs | tee "evidence/$BURST-db.txt"
             wc -l evidence/*
-            test "$(wc -l < evidence/0.jsonl)" = 25
+            test "$(wc -l < evidence/0.jsonl)" = 5
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: queue-${{ matrix.mode }}-${{ matrix.wait }}-${{ matrix.order }}
+          name: fixed-${{ matrix.mode }}-${{ matrix.replica }}-${{ matrix.order }}
           path: evidence/
           retention-days: 7
       - name: Require clean workload
