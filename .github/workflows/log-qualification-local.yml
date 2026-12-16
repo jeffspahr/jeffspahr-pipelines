@@ -11,11 +11,12 @@ jobs:
       fail-fast: false
       matrix:
         mode: ['multi','standalone']
-        reverse: ['0','1']
+        qps: ['10','30']
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
-      REVERSE: ${{ matrix.reverse }}
+      REVERSE: "0"
+      LOG_RATE: ${{ matrix.qps }}
       SAR: '0'
       MODE: ${{ matrix.mode }}
       SUBMIT: '1'
@@ -35,6 +36,7 @@ jobs:
           (npm ci --prefix frontend/server --no-audit && npm --prefix frontend/server run build) &
           ui=$!
           go version
+          go test -mod=readonly ./backend/src/apiserver/client_manager -run '^TestLogClientParameters' -count=1
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
           mkdir /tmp/image
@@ -70,12 +72,12 @@ jobs:
             }
             grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections|Cpus_allowed_list|10\.42\.)' /tmp/logs | tee "evidence/$BURST-db.txt"
             wc -l evidence/*
-            test "$(wc -l < evidence/0.jsonl)" = 30
+            test "$(wc -l < evidence/0.jsonl)" = 9
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: attribution-${{ matrix.mode }}-${{ matrix.reverse }}
+          name: configured-${{ matrix.mode }}-${{ matrix.qps }}
           path: evidence/
           retention-days: 7
       - name: Require clean workload

@@ -233,7 +233,7 @@ async function run({child,ui,backend}){
       }
       const jobs=[]
       for(let i=0;i<n;i++){
-        const at=pattern==='wave'?1000+i*span/n:i*200+(pattern==='random'?random()*200:pattern==='shift'?25:0)
+        const at=pattern==='wave'?1000+i*span/n:i*(duration/n)+(pattern==='random'?random()*200:pattern==='shift'?25:0)
         jobs.push(readLog(i,at))
       }
       await sleep(Math.max(0,start+duration-now()))
@@ -244,18 +244,10 @@ async function run({child,ui,backend}){
       assert.equal(rows.length,9*duration/1000)
       assert.equal(logs.length,n)
     }
-    for(const split of reverse?[true,false]:[false,true]){
-      await window(split,'warm',10000,50)
-      await window(split,'baseline',45000,0)
-      for(const pattern of reverse?['random','shift','aligned']:['aligned','shift','random']){
-        await window(split,pattern,40000,200)
-      }
-      await window(split,'recovery',45000,0)
-    }
-    for(let repeat=0;repeat<3;repeat++){
-      for(const [n,span] of [[10,0],[50,0],[100,0],[250,0],[50,1000],[50,5000]]){
-        await window(true,'wave',span+6500+500,n,span)
-      }
-    }
+    await window(true,'warm',10000,50)
+    await window(true,'baseline',20000,0)
+    await window(true,'poll250',20000,500)
+    await window(true,'recovery',20000,0)
+    for (const span of [0,100,500,1000,5000]) await window(true,'wave',7000+span,50,span)
   }finally{driver.kill()}
 }

@@ -209,6 +209,10 @@ spec:
     - {name: OBJECTSTORECONFIG_PORT, value: "8333"}
     - {name: OBJECTSTORECONFIG_REGION, value: us-east-1}
     - {name: OBJECTSTORECONFIG_SECURE, value: "false"}
+    - {name: KFP_LOG_POD_CLIENT_QPS, value: "$LOG_RATE"}
+    - {name: KFP_LOG_SAR_CLIENT_QPS, value: "$LOG_RATE"}
+    - {name: KFP_LOG_POD_CLIENT_BURST, value: "20"}
+    - {name: KFP_LOG_SAR_CLIENT_BURST, value: "20"}
     - {name: MULTIUSER, value: "$mode"}
     - {name: KFP_LOG_ARCHIVE_KEY_FORMAT, value: "$layout"}
     - {name: POD_LOG_CONTAINER_NAME, value: main}
