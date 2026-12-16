@@ -210,9 +210,9 @@ async function run({child,ui,backend}){
     env:{...process.env,CONTROL_PROC:'1'},stdio:['ignore',2,2,'ipc']})
   try{
     await once(driver,'message',{signal:AbortSignal.timeout(10000)})
-    await exec('taskset',['-apc','0',String(driver.pid)])
-    await exec('taskset',['-apc','1',String(process.pid)])
-    await exec('taskset',['-apc','1',String(child.pid)])
+    await exec('taskset',['-apc',process.env.CONTROL_CPU,String(driver.pid)])
+    await exec('taskset',['-apc',process.env.UI_CPU,String(process.pid)])
+    await exec('taskset',['-apc',process.env.UI_CPU,String(child.pid)])
     const sample=async()=>{
       const stats=once(child,'message',{signal:AbortSignal.timeout(5000)})
       child.send('sample')

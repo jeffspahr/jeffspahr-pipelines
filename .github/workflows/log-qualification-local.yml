@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
+      DB_FIRST: ${{ matrix.replica }}
       REVERSE: ${{ matrix.order }}
       WAIT_MS: '0'
       LOG_RATE: '10'
@@ -66,24 +67,36 @@ jobs:
           test "$(nproc)" -ge 4
           suite=test/frontend-integration-test/log-load
           docker pull rancher/k3s:v1.33.4-k3s1
-          for BURST in 0; do
-            export BURST
-            taskset -c 0,1 "$suite/run.sh" >"evidence/$BURST.jsonl" 2>/tmp/logs || {
+          docker pull mariadb:11.4
+          lscpu -p=cpu,core,socket > evidence/topology.csv
+          read -r db node CONTROL_CPU UI_CPU < <(python3 "$suite/db_cpu.py" layout)
+          export CONTROL_CPU UI_CPU SERVER_CPUS="$db,$node" BURST=0
+          placements=(shared dedicated)
+          if [[ $DB_FIRST == 1 ]]; then placements=(dedicated shared); fi
+          for PLACEMENT in "${placements[@]}"; do
+            export PLACEMENT DB_MASK="$SERVER_CPUS" NODE_MASK="$SERVER_CPUS"
+            if [[ $PLACEMENT == dedicated ]]; then
+              DB_MASK=$db
+              NODE_MASK=$node
+            fi
+            out=evidence/$PLACEMENT
+            mkdir "$out"
+            taskset -c "$CONTROL_CPU,$UI_CPU" "$suite/run.sh" >"$out/$BURST.jsonl" 2>/tmp/logs || {
               tail -75 /tmp/logs |grep -Eiv 'token|password|secret|credential|certificate|@tcp|kubeconfig' |cut -c1-240
               exit 1
             }
-            grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections|Cpus_allowed_list|10\.42\.)' /tmp/logs | tee "evidence/$BURST-db.txt"
-            wc -l evidence/*
-            test "$(wc -l < evidence/0.jsonl)" = 5
-            test "$(wc -l < evidence/server.txt)" = 808
-            test "$(grep -h '^WIRE .* execute ' evidence/0-api-*.txt | wc -l)" = 808
-            test "$(grep -h '^STAGES .*"engine":[1-9]' evidence/0-api-*.txt | wc -l)" = 400
-            test "$(grep -h '^STAGES .*"cpu":' evidence/0-api-*.txt | wc -l)" = 404
+            grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections|Cpus_allowed_list|10\.42\.)' /tmp/logs | tee "$out/$BURST-db.txt"
+            wc -l "$out"/*
+            test "$(wc -l < $out/0.jsonl)" = 5
+            test "$(wc -l < $out/server.txt)" = 808
+            test "$(grep -h '^WIRE .* execute ' $out/0-api-*.txt | wc -l)" = 808
+            test "$(grep -h '^STAGES .*"engine":[1-9]' $out/0-api-*.txt | wc -l)" = 400
+            test "$(grep -h '^STAGES .*"cpu":' $out/0-api-*.txt | wc -l)" = 404
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: fixed-${{ matrix.mode }}-${{ matrix.replica }}-${{ matrix.order }}
+          name: cpu-${{ matrix.mode }}-${{ matrix.replica }}-${{ matrix.order }}
           path: evidence/
           retention-days: 7
       - name: Require clean workload

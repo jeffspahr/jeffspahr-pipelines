@@ -17,25 +17,30 @@ test -f frontend/server/dist/app.js || {
 tmp=$(mktemp -d)
 export KUBECONFIG="$tmp/kube"
 cluster="kfp-load-$(openssl rand -hex 5)"
+database="$cluster-db"
+out="evidence/$PLACEMENT"
+suite=test/frontend-integration-test/log-load
 cleanup() {
+  touch "$tmp/stop"
   # Keep client-side rate-limit evidence with the fixture log, before teardown.
   for api in api-true-main api-false-main; do
     echo "Kubernetes client waits for $api"
-    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep -E '^(CONTROLTIME|REJECTION|STAGES|SQLPOOL|WIRE|QUEUE) ' > "evidence/$BURST-$api.txt" || true
+    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep -E '^(CONTROLTIME|REJECTION|STAGES|SQLPOOL|WIRE|QUEUE) ' > "$out/$BURST-$api.txt" || true
   done
   echo "MariaDB connection budget and cumulative pressure"
-  kubectl exec -i logs-db --request-timeout=5s -- sh -c \
+  docker exec -i "$database" sh -c \
     'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixture mlpipeline' <<'SQL' || true
 SHOW VARIABLES LIKE 'max_connections';
 SHOW GLOBAL STATUS LIKE 'Max_used_connections';
 SHOW GLOBAL STATUS LIKE 'Connection_errors_max_connections';
 SQL
   sudo ip route del 10.42.0.0/16 via "$gateway" 2>/dev/null || true
+  docker rm -fv "$database" || true
   docker rm -fv "$cluster" || true
   rm -rf "$tmp"
 }
 docker save "$LOG_API_IMAGE" -o "$tmp/local.tar"
-docker run -d -v "$tmp/local.tar:/var/lib/rancher/k3s/agent/images/local.tar:ro" --privileged --cpuset-cpus=2,3 --name "$cluster" --hostname lognode \
+docker run -d -v "$tmp/local.tar:/var/lib/rancher/k3s/agent/images/local.tar:ro" --privileged --cpuset-cpus="$SERVER_CPUS" --name "$cluster" --hostname lognode \
   rancher/k3s:v1.33.4-k3s1 server --disable=traefik,servicelb,metrics-server,local-storage --disable-network-policy
 gateway=$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cluster")
 trap cleanup EXIT
@@ -121,36 +126,19 @@ done
 kubectl run archive --image=ghcr.io/chrislusf/seaweedfs:4.54 --restart=Never \
   --overrides='{"spec":{"automountServiceAccountToken":false}}' \
   -- server -s3 -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0
-openssl rand -hex 24 | tr -d '\n' | kubectl create secret generic logs-db --from-file=password=/dev/stdin
-kubectl create -f - <<'YAML'
-apiVersion: v1
-kind: Pod
-metadata:
-  name: logs-db
-spec:
-  automountServiceAccountToken: false
-  containers:
-  - name: mariadb
-    image: mariadb:11.4
-    args: ["--slow-query-log=1", "--slow-query-log-file=/var/lib/mysql/fixed.log", "--long-query-time=0", "--log-output=FILE"]
-    env:
-    - name: MARIADB_DATABASE
-      value: mlpipeline
-    - name: MARIADB_USER
-      value: fixture
-    - name: MARIADB_PASSWORD
-      valueFrom:
-        secretKeyRef:
-          name: logs-db
-          key: password
-    - name: MARIADB_RANDOM_ROOT_PASSWORD
-      value: "1"
-    readinessProbe:
-      exec:
-        command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
-      periodSeconds: 3
-YAML
-kubectl wait --for=condition=Ready pod/logs-db --timeout=180s
+# Identical in both arms. Use the node network with a separate CPU cgroup.
+MARIADB_PASSWORD=$(openssl rand -hex 24)
+printf %s "$MARIADB_PASSWORD" | kubectl create secret generic logs-db --from-file=password=/dev/stdin
+MARIADB_PASSWORD="$MARIADB_PASSWORD" docker run -d --name "$database" --network "container:$cluster" \
+  --cpuset-cpus="$SERVER_CPUS" -e MARIADB_DATABASE=mlpipeline -e MARIADB_USER=fixture \
+  -e MARIADB_PASSWORD -e MARIADB_RANDOM_ROOT_PASSWORD=1 mariadb:11.4 \
+  --slow-query-log=1 --slow-query-log-file=/var/lib/mysql/fixed.log --long-query-time=0 --log-output=FILE
+unset MARIADB_PASSWORD
+for i in {1..90}; do
+  if docker exec "$database" healthcheck.sh --connect --innodb_initialized; then break; fi
+  sleep 2
+done
+docker exec "$database" healthcheck.sh --connect --innodb_initialized
 kubectl wait --for=condition=Ready pod/archive --timeout=180s
 
 archive_port=$(kubectl get pod archive -o jsonpath='{.status.podIP}')
@@ -180,7 +168,7 @@ start_api() {
     layout='private-artifacts/{{workflow.namespace}}/{{workflow.name}}/{{workflow.creationTimestamp.Y}}/{{workflow.creationTimestamp.m}}/{{workflow.creationTimestamp.d}}/{{pod.name}}'
   fi
   local pod="api-$mode-main"
-  db_ip=$(kubectl get pod logs-db -o jsonpath='{.status.podIP}')
+  db_ip=$gateway
   store_ip=$(kubectl get pod archive -o jsonpath='{.status.podIP}')
   kubectl create -f - <<YAML
 apiVersion: v1
@@ -242,7 +230,7 @@ YAML
 
 start_api true
 multi_port=$local_port
-kubectl exec -i logs-db -- sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixture mlpipeline' \
+docker exec -i "$database" sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixture mlpipeline' \
   < test/frontend-integration-test/log-load/seed.sql
 
 start_api false
@@ -259,18 +247,32 @@ mkdir "$tmp/static"
 cp frontend/index.html "$tmp/static/"
 
 snapshot() {
-  kubectl exec -i logs-db -- sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixture mlpipeline' <<'SQL'
+  docker exec -i "$database" sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixture mlpipeline' <<'SQL'
 SELECT COUNT(*) FROM run_details;
 SELECT COUNT(*) FROM tasks;
 CHECKSUM TABLE run_details, tasks EXTENDED;
 SQL
 }
-snapshot > evidence/before.txt
+# Set placement after startup to preserve startup and Go runtime sizing.
+docker update --cpuset-cpus "$DB_MASK" "$database"
+docker update --cpuset-cpus "$NODE_MASK" "$cluster"
+db_pid=$(docker inspect -f '{{.State.Pid}}' "$database")
+node_pid=$(docker inspect -f '{{.State.Pid}}' "$cluster")
+docker exec "$cluster" grep Cpus_allowed_list /proc/1/status
+snapshot > "$out/before.txt"
+sudo taskset -c "$CONTROL_CPU" python3 "$suite/db_cpu.py" "$db_pid" "$node_pid" \
+  "$DB_MASK" "$NODE_MASK" "$tmp/stop" > "$out/cpu.jsonl" &
+monitor=$!
+sleep 1
+test -s "$out/cpu.jsonl"
 node test/frontend-integration-test/log-load/measure.mjs "$standalone_port" "$multi_port" "$archive_port" "$tmp" >&3
-snapshot > evidence/after.txt
-diff -u evidence/before.txt evidence/after.txt
+sleep 1
+touch "$tmp/stop"
+wait "$monitor"
+snapshot > "$out/after.txt"
+diff -u "$out/before.txt" "$out/after.txt"
 # Persist numeric statement timing only, never the SQL or arguments.
-kubectl exec logs-db -- cat /var/lib/mysql/fixed.log | python3 -c '
+docker exec "$database" cat /var/lib/mysql/fixed.log | python3 -c '
 import re,sys
 q=None
 for line in sys.stdin:
@@ -280,4 +282,4 @@ for line in sys.stdin:
     if m and q:
         print(m[1],q)
         q=None
-' > evidence/server.txt
+' > "$out/server.txt"
