@@ -72,13 +72,14 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 	if r.Context().Err() != nil {
 		return
 	}
-	reject := func() {
+	reject := func(stage string) {
+		fmt.Printf("REJECTION %d %s\n", time.Now().UnixMilli(), stage)
 		logRejected.WithLabelValues(kind).Inc()
 		w.Header().Set("Retry-After", "2")
 		s.writeErrorToResponse(w, http.StatusTooManyRequests, resource.ErrLogCapacity)
 	}
 	if !s.admission.acquire(kind) {
-		reject()
+		reject("global")
 		return
 	}
 	started := time.Now()
@@ -117,7 +118,11 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(authErr, resource.ErrLogCapacity) {
-		reject()
+		if releaseCaller == nil {
+			reject("caller")
+		} else {
+			reject("scope")
+		}
 		return
 	}
 	if authErr != nil {
@@ -129,7 +134,7 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 	if namespace != "" {
 		release, ok := s.admission.namespaces.acquire(namespace, kind, maxActiveLogs/2)
 		if !ok {
-			reject()
+			reject("namespace")
 			return
 		}
 		defer release()
@@ -142,7 +147,7 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 		}
 		defer interruptLogWrites(ctx, w)()
 		if errors.Is(err, resource.ErrLogCapacity) {
-			reject()
+			reject("context")
 			return
 		}
 		if err != nil {
@@ -185,7 +190,7 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case errors.Is(err, resource.ErrLogCapacity):
-			reject()
+			reject("run")
 		case errors.Is(err, resource.ErrLogSourceUnavailable):
 			w.Header().Set("X-KFP-Log-Source", "unavailable")
 			s.writeErrorToResponse(w, http.StatusNotFound, err)

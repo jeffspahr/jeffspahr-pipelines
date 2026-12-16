@@ -21,7 +21,7 @@ cleanup() {
   # Keep client-side rate-limit evidence with the fixture log, before teardown.
   for api in api-true-main api-false-main; do
     echo "Kubernetes client waits for $api"
-    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep 'client-side throttling' > "evidence/$BURST-$api.txt" || true
+    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep -E '^(CONTROLTIME|REJECTION) ' > "evidence/$BURST-$api.txt" || true
   done
   echo "MariaDB connection budget and cumulative pressure"
   kubectl exec -i logs-db --request-timeout=5s -- sh -c \

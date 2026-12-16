@@ -101,6 +101,7 @@ async function read(url, spec) {
       headers: {
         'kubeflow-userid': tenant + '@example.test',
         'accept-encoding': 'identity',
+        ...(spec.id && {'X-Probe-Id':spec.id}),
         ...(spec.data && { 'content-type': 'application/json' }),
       },
       ...(spec.data && { method: 'POST', body: JSON.stringify(spec.data) }),
@@ -168,89 +169,93 @@ async function benchmark(mode, api, reader) {
   }
 }
 
-for (const [mode, api] of Object.entries({ standalone, multi })) {
-  if (mode !== process.env.MODE) continue;
-  await benchmark(mode, api, 'direct');
-  // An exhausted authorization client can stay queued after callers disconnect.
-  // Keep the recovery window in the data, then let the shared API go idle.
-  await sleep(mode === 'multi' ? 60000 : 3000);
-  await benchmark(mode, api, 'api');
+const mode=process.env.MODE
+const reverse=process.env.REVERSE==='1'
+const now=()=>performance.timeOrigin+performance.now()
+async function controls({backend, start, duration, id}){
+  const rows=[]
+  async function call(at,spec){
+    const key=id+'-'+at
+    await sleep(Math.max(0,start+at-now()))
+    const sent=now()-start
+    rows.push({at,sent,id:key,...await read(backend,{...spec,id:key})})
+  }
+  const jobs=[]
+  for(let at=0; at<duration;at+=250){
+    const tenant=(at/250)%2?'a':'b'
+    jobs.push(call(at,control('list',tenant)),call(at+100,control('tasks',tenant)))
+    if(at%1000===0)jobs.push(call(at+150,control('submit',at%2000?'b':'a')))
+  }
+  await Promise.all(jobs)
+  return rows
 }
 
-// Stagger independent viewers over a ten-second polling cycle. Schedule from
-// the clock so a slower response cannot silently lower the offered load.
-async function run({ mode, reader, child, ui, backend }) {
-  const sample = async () => {
-    const reply = once(child, 'message', { signal: AbortSignal.timeout(5000) });
-    child.send('sample');
-    const [stats] = await reply;
-    assert.equal(stats.deniedReads, 0, 'Unexpected UI infrastructure reads');
-    return stats;
-  };
-  for (const viewers of [0, 50, 0]) {
-    const pods = [await usage()];
-    const before = await sample();
-    const startedAt = new Date().toISOString();
-    const start = performance.now();
-    let active = 0;
-    let peak = 0;
-    const rows = [];
-    const jobs = [];
-    async function schedule(at, spec) {
-      await sleep(Math.max(0, start + at - performance.now()));
-      const sent = performance.now() - start;
-      if (spec.op === 'log') peak = Math.max(peak, ++active);
-      const row = await read(spec.op === 'log' ? ui : backend, spec);
-      if (spec.op === 'log') active--;
-      rows.push({ at, sent, ...row });
+if(process.env.CONTROL_PROC){
+  process.on('message',async args=>process.send(await controls(args)))
+  process.on('disconnect',()=>process.exit())
+  process.send('ready')
+}else{
+  await benchmark(mode, mode==='multi'?multi:standalone,'api')
+}
+
+async function run({child,ui,backend}){
+  const driver=fork(new URL(import.meta.url),process.argv.slice(2),{
+    env:{...process.env,CONTROL_PROC:'1'},stdio:['ignore',2,2,'ipc']})
+  try{
+    await once(driver,'message',{signal:AbortSignal.timeout(10000)})
+    await exec('taskset',['-apc','0',String(driver.pid)])
+    await exec('taskset',['-apc','1',String(process.pid)])
+    await exec('taskset',['-apc','1',String(child.pid)])
+    const sample=async()=>{
+      const stats=once(child,'message',{signal:AbortSignal.timeout(5000)})
+      child.send('sample')
+      const [v]=await stats
+      assert.equal(v.deniedReads,0)
     }
-    const duration = burst ? 5000 : 90000;
-    // Leave room for the two namespace checks on each one-off creation.
-    const interval = submit ? 250 : 200;
-    for (let at = 0; at < duration; at += interval) {
-      const tenant = (at / interval) % 2 ? 'a' : 'b';
-      jobs.push(
-        schedule(at, control('list', tenant)),
-        schedule(at + 100, control('tasks', tenant)),
-      );
+    let seed=reverse?471:179
+    const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
+    let idx=0
+    async function window(split,pattern,duration,n,span=0){
+      const start=now()+350
+      const id=String(++idx)
+      const args={start,duration,backend,id}
+      let bg
+      if(split){
+        bg=once(driver,'message',{signal:AbortSignal.timeout(duration+15000)}).then(([x])=>x)
+        driver.send(args)
+      }else bg=controls(args)
+      const logs=[]
+      async function readLog(i,at){
+        await sleep(Math.max(0,start+at-now()))
+        const sent=now()-start
+        const r=await read(ui,logCase(i,i%5===0?'b':'a'))
+        logs.push({at,sent,...r})
+      }
+      const jobs=[]
+      for(let i=0;i<n;i++){
+        const at=pattern==='wave'?1000+i*span/n:i*200+(pattern==='random'?random()*200:pattern==='shift'?25:0)
+        jobs.push(readLog(i,at))
+      }
+      await sleep(Math.max(0,start+duration-now()))
+      await Promise.all(jobs)
+      const rows=await bg
+      await sample()
+      console.log(JSON.stringify({mode,id,start,end:now(),split,pattern,duration,n,span,logs,rows}))
+      assert.equal(rows.length,9*duration/1000)
+      assert.equal(logs.length,n)
     }
-    if (submit) {
-      for (let at = 150; at < duration; at += 1000) {
-        jobs.push(schedule(at, control('submit', at % 2000 === 150 ? 'a' : 'b')));
+    for(const split of reverse?[true,false]:[false,true]){
+      await window(split,'warm',10000,50)
+      await window(split,'baseline',45000,0)
+      for(const pattern of reverse?['random','shift','aligned']:['aligned','shift','random']){
+        await window(split,pattern,40000,200)
+      }
+      await window(split,'recovery',45000,0)
+    }
+    for(let repeat=0;repeat<3;repeat++){
+      for(const [n,span] of [[10,0],[50,0],[100,0],[250,0],[50,1000],[50,5000]]){
+        await window(true,'wave',span+6500+500,n,span)
       }
     }
-    for (let i = 0; i < viewers * (burst ? 1 : duration / 10000); i++) {
-      const at = burst ? 1000 : (i * 10000) / viewers;
-      jobs.push(schedule(at, logCase(i, i % 5 === 0 ? 'b' : 'a')));
-    }
-    const samples = [];
-    for (let i = 1; i <= duration / 1000; i++) {
-      await sleep(Math.max(0, start + i * 1000 - performance.now()));
-      samples.push(await sample());
-      if (i % 5 === 0) pods.push(await usage());
-    }
-    await Promise.all(jobs);
-    const after = await sample();
-    const elapsed = performance.now() - start;
-    const failures = rows.filter((r) => r.error).length;
-    console.error(mode, reader, viewers, peak, failures);
-    console.log(
-      JSON.stringify({
-        startedAt,
-        mode,
-        reader,
-        burst,
-        ...(submit && { submit }),
-        viewers,
-        peak,
-        duration,
-        elapsed,
-        pods,
-        before,
-        after,
-        samples,
-        rows,
-      }),
-    );
-  }
+  }finally{driver.kill()}
 }

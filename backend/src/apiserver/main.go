@@ -568,8 +568,15 @@ func startHTTPProxy(resourceManager *resource.ResourceManager, runLogServer *ser
 	topMux := buildHTTPRouter(handlerDeps, runtimeMux, pipelineStore)
 
 	httpServer := &http.Server{
-		Addr:    *httpPortFlag,
-		Handler: topMux,
+		Addr: *httpPortFlag,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id := r.Header.Get("X-Probe-Id")
+			start := time.Now()
+			topMux.ServeHTTP(w, r)
+			if id != "" {
+				fmt.Printf("CONTROLTIME %s %d\n", id, time.Since(start).Microseconds())
+			}
+		}),
 	}
 	if tlsCfg != nil {
 		glog.Info("Starting Https Proxy")
