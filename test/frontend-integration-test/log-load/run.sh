@@ -240,6 +240,13 @@ kubectl exec -i logs-db -- sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixtu
 
 start_api false
 standalone_port=$local_port
+# Healthz is local. Require the RPC gateway to serve the seeded list before timing it.
+for address in "$standalone_port" "$multi_port"; do
+  curl -fsS --max-time 6 --retry 10 --retry-delay 1 --retry-all-errors \
+    -H 'kubeflow-userid: a@example.test' "http://$address:8888/apis/v2/runs?namespace=logs-a" \
+    -o "$tmp/list"
+  grep -q '"run-a"' "$tmp/list"
+done
 export LOAD_NODE=lognode
 mkdir "$tmp/static"
 cp frontend/index.html "$tmp/static/"
