@@ -131,8 +131,13 @@ async function read(url, spec) {
       const data = JSON.parse(body);
       const items = op === 'list' ? data.runs : data.tasks;
       if (op === 'list' && spec.wide) {
-        const ids = [256,255,254,253].map(i=>'fixed-logs-'+tenant+'-'+i);
-        if (JSON.stringify(items?.map(item=>item.run_id)) !== JSON.stringify(ids)) row.error='wrong wide page';
+        // Standalone lists both namespaces. Ties can come back in either order.
+        const ids = mode === 'multi'
+          ? [256,255,254,253].map(i=>'fixed-logs-'+tenant+'-'+i)
+          : [256,255].flatMap(i=>['a','b'].map(ns=>'fixed-logs-'+ns+'-'+i));
+        if (JSON.stringify(items?.map(item=>item.run_id).sort()) !== JSON.stringify(ids.sort())) {
+          row.error='wrong wide page';
+        }
       } else if (!items?.some((item) => item.run_id === 'run-' + tenant)) row.error = 'missing fixture';
     }
   } catch (e) {
@@ -245,6 +250,7 @@ async function run({child,ui,backend}){
       console.log(JSON.stringify({mode,id,start,end:now(),split,pattern,duration,n,span,logs,rows}))
       assert.equal(rows.length,8*duration/1000)
       assert.equal(logs.length,n)
+      assert.deepEqual([...rows,...logs].filter(row=>row.error),[])
     }
     await window(true,'warm',10000,50)
     for(const loaded of reverse?[true,false,false,true]:[false,true,true,false]){

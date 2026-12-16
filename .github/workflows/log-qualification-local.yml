@@ -75,6 +75,10 @@ jobs:
             grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections|Cpus_allowed_list|10\.42\.)' /tmp/logs | tee "evidence/$BURST-db.txt"
             wc -l evidence/*
             test "$(wc -l < evidence/0.jsonl)" = 5
+            test "$(wc -l < evidence/server.txt)" = 808
+            test "$(grep -h '^WIRE .* execute ' evidence/0-api-*.txt | wc -l)" = 808
+            test "$(grep -h '^STAGES .*"engine":[1-9]' evidence/0-api-*.txt | wc -l)" = 400
+            test "$(grep -h '^STAGES .*"cpu":' evidence/0-api-*.txt | wc -l)" = 404
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

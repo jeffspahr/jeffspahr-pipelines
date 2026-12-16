@@ -331,7 +331,7 @@ func (s *RunStore) ListRuns(
 			} `json:"query_block"`
 		}
 		stop := opts.Probe.Span("replay")
-		if err := tx.QueryRow("ANALYZE FORMAT JSON "+rowsSql, rowsArgs...).Scan(&raw); err == nil && json.Unmarshal(raw, &plan) == nil {
+		if err := tx.QueryRow("ANALYZE FORMAT=JSON "+rowsSql, rowsArgs...).Scan(&raw); err == nil && json.Unmarshal(raw, &plan) == nil {
 			opts.Probe.Set("engine", int64(plan.Query.Ms*1000))
 		} else {
 			opts.Probe.Set("analysis_failed", 1)
