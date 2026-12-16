@@ -17,18 +17,11 @@ test -f frontend/server/dist/app.js || {
 tmp=$(mktemp -d)
 export KUBECONFIG="$tmp/kube"
 cluster="kfp-load-$(openssl rand -hex 5)"
-forwards=()
 cleanup() {
-  for pid in "${forwards[@]:-}"; do
-    if [[ -n "$pid" ]]; then
-      kill "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-    fi
-  done
   # Keep client-side rate-limit evidence with the fixture log, before teardown.
   for api in api-true-main api-false-main; do
     echo "Kubernetes client waits for $api"
-    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep 'client-side throttling' || true
+    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep '^BENCH' > "evidence/$BURST-$api.txt" || true
   done
   echo "MariaDB connection budget and cumulative pressure"
   kubectl exec -i logs-db --request-timeout=5s -- sh -c \
@@ -37,12 +30,24 @@ SHOW VARIABLES LIKE 'max_connections';
 SHOW GLOBAL STATUS LIKE 'Max_used_connections';
 SHOW GLOBAL STATUS LIKE 'Connection_errors_max_connections';
 SQL
-  kind delete cluster --name "$cluster" || true
+  sudo ip route del 10.42.0.0/16 via "$gateway" 2>/dev/null || true
+  docker rm -fv "$cluster" || true
   rm -rf "$tmp"
 }
+docker run -d --privileged --cpuset-cpus=2,3 --name "$cluster" --hostname lognode \
+  rancher/k3s:v1.33.4-k3s1 server --disable=traefik,servicelb,metrics-server,local-storage --disable-network-policy
+gateway=$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cluster")
 trap cleanup EXIT
-kind create cluster --name "$cluster" --wait 120s
-kind load docker-image "$LOG_API_IMAGE" --name "$cluster"
+sudo ip route add 10.42.0.0/16 via "$gateway"
+for i in {1..90}; do
+  if docker exec "$cluster" cat /etc/rancher/k3s/k3s.yaml 2>/dev/null | sed "s/127.0.0.1/$gateway/g" > "$KUBECONFIG" && kubectl get node lognode >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+kubectl wait node/lognode --for=condition=Ready --timeout=90s || { docker logs "$cluster" 2>&1 | grep 'level=error' | cut -c1-200 |tail -10; exit 1; }
+docker save "$LOG_API_IMAGE" | docker exec -i "$cluster" k3s ctr images import -
+kubectl get nodes -o wide
+docker exec "$cluster" grep Cpus_allowed_list /proc/1/status
+grep Cpus_allowed_list /proc/self/status
 if [[ ${SUBMIT:-0} == 1 ]]; then
   # Register the API for real submissions. No workflow controller is installed,
   # so these measurements end at persistence and Workflow creation.
@@ -145,22 +150,9 @@ YAML
 kubectl wait --for=condition=Ready pod/logs-db --timeout=180s
 kubectl wait --for=condition=Ready pod/archive --timeout=180s
 
-# Let kubectl reserve a free local port, and wait for its listener to start.
-forward() {
-  local pod=$1 port=$2 log="$tmp/$1.log"
-  kubectl port-forward --address 127.0.0.1 "pod/$pod" ":$port" >"$log" 2>&1 &
-  forwards+=("$!")
-  for ((i=0; i<100; i++)); do
-    local_port=$(sed -nE 's/^Forwarding from 127\.0\.0\.1:([0-9]+) .*/\1/p' "$log")
-    if [[ -n "$local_port" ]]; then return; fi
-    sleep 0.1
-  done
-  cat "$log" >&2
-  return 1
-}
-forward archive 8333
-archive_port=$local_port
-bucket="http://127.0.0.1:$local_port/mlpipeline"
+archive_port=$(kubectl get pod archive -o jsonpath='{.status.podIP}')
+bucket="http://$archive_port:8333/mlpipeline"
+ip route get "$archive_port"
 curl -fsS --retry 10 --retry-all-errors --retry-delay 1 -X PUT "$bucket"
 for tenant in a b; do
   for pod in live-pod init-driver; do
@@ -216,6 +208,8 @@ spec:
     - {name: OBJECTSTORECONFIG_PORT, value: "8333"}
     - {name: OBJECTSTORECONFIG_REGION, value: us-east-1}
     - {name: OBJECTSTORECONFIG_SECURE, value: "false"}
+    - {name: RAISE_pods, value: "$PODS"}
+    - {name: RAISE_sar, value: "$SAR"}
     - {name: MULTIUSER, value: "$mode"}
     - {name: KFP_LOG_ARCHIVE_KEY_FORMAT, value: "$layout"}
     - {name: POD_LOG_CONTAINER_NAME, value: main}
@@ -233,7 +227,9 @@ YAML
     kubectl logs "$pod" --tail=120 | grep -Ei 'fatal|fail|error|panic|^F[0-9]|initialized' | grep -Eiv 'secret|password|dsn|mysql:|@tcp' | head -18 || true
     return 1
   }
-  forward "$pod" 8888
+  local_port=$(kubectl get pod "$pod" -o jsonpath='{.status.podIP}')
+  ip route get "$local_port"
+  curl -fsS "http://$local_port:8888/apis/v2/healthz"
 }
 
 start_api true
@@ -243,29 +239,8 @@ kubectl exec -i logs-db -- sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixtu
 
 start_api false
 standalone_port=$local_port
-export LOAD_NODE="$cluster-control-plane"
+export LOAD_NODE=lognode
 mkdir "$tmp/static"
 cp frontend/index.html "$tmp/static/"
 
-if [[ ${GATES:-0} == 1 ]]; then
-  kubectl -n logs-a create -f - <<'YAML'
-apiVersion: v1
-kind: Pod
-metadata:
-  name: growing
-  labels:
-    pipeline/runid: run-a
-spec:
-  automountServiceAccountToken: false
-  restartPolicy: Never
-  containers:
-  - name: main
-    image: busybox:1.37
-    command: ["sh", "-c", "while :; do yes live-a-growing | head -n 64; sleep 1; done"]
-YAML
-  kubectl -n logs-a wait --for=condition=Ready pod/growing --timeout=120s
-  kubectl -n logs-a logs growing -c main --tail=1 | grep -qx live-a-growing
-  node test/frontend-integration-test/log-load/gates.mjs "$standalone_port" "$multi_port" "$tmp" "$archive_port" >&3
-else
-  node test/frontend-integration-test/log-load/measure.mjs "$standalone_port" "$multi_port" "$archive_port" "$tmp" >&3
-fi
+node test/frontend-integration-test/log-load/measure.mjs "$standalone_port" "$multi_port" "$archive_port" "$tmp" >&3

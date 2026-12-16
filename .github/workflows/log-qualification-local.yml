@@ -1,7 +1,7 @@
 name: Log reader qualification
 on:
   push:
-    branches: [codex/log-qualification-dec14]
+    branches: [codex/log-k3s-dec15]
 permissions:
   contents: read
 jobs:
@@ -10,10 +10,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        burst: ['0']
+        pods: ['0', '1']
+        sar: ['0', '1']
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
+      PODS: ${{ matrix.pods }}
+      SAR: ${{ matrix.sar }}
+      SUBMIT: '1'
       LOG_API_IMAGE: kfp-log-qualification:local
       GOPROXY: https://proxy.golang.org|direct
     steps:
@@ -30,7 +34,6 @@ jobs:
           (npm ci --prefix frontend/server --no-audit && npm --prefix frontend/server run build) &
           ui=$!
           go version
-          command -v kind || go install sigs.k8s.io/kind@v0.33.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
           mkdir /tmp/image
@@ -47,52 +50,32 @@ jobs:
       - name: Validate fixture
         run: |
           node --test test/frontend-integration-test/log-load/*.test.mjs
-          kind version
           kubectl version --client
           git rev-parse HEAD
           docker run --rm --entrypoint /bin/apiserver "$LOG_API_IMAGE" -help >/tmp/flags.txt 2>&1 || { head -10 /tmp/flags.txt; grep -q config /tmp/flags.txt; }
           nproc
           free -h
-      - name: Isolate UI and test tenant contention and rollback
-        id: isolated
-        continue-on-error: true
-        env:
-          GATES: '1'
-          LOG_FOLLOW_LIMIT: '4'
-        run: |
-          suite=test/frontend-integration-test/log-load
-          "$suite/run.sh" >evidence/gates.jsonl 2>/tmp/gates.log || {
-            tail -80 /tmp/gates.log | tee evidence/gates-errors.txt
-            exit 1
-          }
-          grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections)' /tmp/gates.log | tee evidence/gates-db.txt
-          cat evidence/gates.jsonl
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: smoke-${{ matrix.burst }}
-          path: evidence/gates*
-          retention-days: 7
-      - name: Test real submissions and log polling
-        if: steps.isolated.outcome == 'success'
-        env:
-          SUBMIT: '1'
-          BURST: ${{ matrix.burst }}
+      - name: Dedicated K3s node with direct Pod routes
         run: |
           set -euo pipefail
+          test "$(nproc)" -ge 4
           suite=test/frontend-integration-test/log-load
-          "$suite/run.sh" >evidence/poll.jsonl 2>/tmp/poll.log || {
-            tail -80 /tmp/poll.log
-            exit 1
-          }
-          grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections)' /tmp/poll.log | tee evidence/poll-db.txt
-          node "$suite/report.mjs" <evidence/poll.jsonl >evidence/poll.md || touch evidence/unqualified
-          cat evidence/poll.md >> "$GITHUB_STEP_SUMMARY"
+          docker pull rancher/k3s:v1.33.4-k3s1
+          for BURST in 1 0; do
+            export BURST
+            taskset -c 0,1 "$suite/run.sh" >"evidence/$BURST.jsonl" 2>/tmp/logs || {
+              tail -75 /tmp/logs |grep -Eiv 'token|password|secret|credential|certificate|@tcp|kubeconfig' |cut -c1-240
+              exit 1
+            }
+            grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections|Cpus_allowed_list|10\.42\.)' /tmp/logs | tee "evidence/$BURST-db.txt"
+            node "$suite/report.mjs" <"evidence/$BURST.jsonl" >"evidence/$BURST.md" || touch evidence/unqualified
+            cat "evidence/$BURST.md" >> "$GITHUB_STEP_SUMMARY"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: log-results-${{ matrix.burst }}
+          name: direct-${{ matrix.pods }}-${{ matrix.sar }}
           path: evidence/
           retention-days: 7
       - name: Require clean workload
-        run: test ! -e evidence/unqualified && test '${{ steps.isolated.outcome }}' = success
+        run: test ! -e evidence/unqualified

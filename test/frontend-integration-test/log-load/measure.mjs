@@ -34,7 +34,7 @@ async function usage() {
 }
 
 const [standalone, multi, storage, tmp] = process.argv.slice(2);
-const origin = (port) => 'http://127.0.0.1:' + port;
+const origin = (port) => Number.isInteger(port) ? 'http://127.0.0.1:' + port : 'http://' + port + ':8888';
 const expected = new Map();
 
 function logCase(i, tenant) {

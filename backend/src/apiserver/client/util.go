@@ -15,7 +15,11 @@
 package client
 
 import (
+	"context"
+	"fmt"
+	"k8s.io/client-go/util/flowcontrol"
 	"os"
+	"time"
 
 	"github.com/kubeflow/pipelines/backend/src/common/util"
 	"github.com/pkg/errors"
@@ -30,6 +34,13 @@ func getKubernetesClientset(clientParams util.ClientParameters) (*kubernetes.Cli
 	restConfig.QPS = float32(clientParams.QPS)
 	restConfig.Burst = clientParams.Burst
 
+	if clientParams.Probe != "" {
+		if os.Getenv("RAISE_"+clientParams.Probe) == "1" {
+			restConfig.QPS = 30
+		}
+		fmt.Printf("BENCHCONFIG %s %v %d\n", clientParams.Probe, restConfig.QPS, restConfig.Burst)
+		restConfig.RateLimiter = timedBucket{flowcontrol.NewTokenBucketRateLimiter(restConfig.QPS, restConfig.Burst), clientParams.Probe}
+	}
 	clientSet, err := kubernetes.NewForConfig(restConfig)
 	if err != nil {
 		return nil, errors.Wrap(err, "Failed to initialize kubernetes client set")
@@ -47,4 +58,16 @@ func PathExists(path string) (bool, error) {
 		return false, nil
 	}
 	return false, err
+}
+
+type timedBucket struct {
+	flowcontrol.RateLimiter
+	name string
+}
+
+func (b timedBucket) Wait(ctx context.Context) error {
+	start := time.Now()
+	err := b.RateLimiter.Wait(ctx)
+	fmt.Printf("BENCHWAIT %s %d %d %t\n", b.name, start.UnixMilli(), time.Since(start).Microseconds(), err != nil)
+	return err
 }
