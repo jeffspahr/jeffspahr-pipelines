@@ -38,7 +38,8 @@ this workload. Run the reporter checks without a cluster with
 
 ## Workload
 
-- One API pod per mode (2 CPU, 1 GiB limit each), one MariaDB, one SeaweedFS and two
+- One API pod per mode (500m CPU and 256 MiB requested, 2 CPU and 1 GiB limits),
+  one MariaDB, one SeaweedFS and two
   namespaces with identically named pods. One UI process runs at a time. The standalone
   case uses the same partitioned archive layout. Multi-user checks use distinct synthetic
   user headers and namespace roles. Only the fixture cluster is suitable for this setup.
@@ -80,11 +81,20 @@ recovery checks, repeat trials and explicit capacity budgets.
 ## Follow capacity and reader rollback
 
 Run this separate smoke check on an ephemeral Linux runner with passwordless
-`sudo`, `unshare`, `setpriv` and `ip`. Use the same server build and image
-setup as above. Set `LOG_FOLLOW_LIMIT` to the expected maximum simultaneous
-follows for one multi-user caller (16 before per-caller limits).
+`sudo`, `unshare`, `setpriv` and `ip`. Build the UI server as above. For
+`GATES=1`, use an API image that includes the log admission limits from
+[#16518](https://github.com/kubeflow/pipelines/pull/16518). The baseline
+API accepts the extra follow instead of returning 429. `LOG_FOLLOW_LIMIT`
+only tells the driver how many simultaneous follows to expect for one
+multi-user caller. It must match the image's limit (four in #16518).
+The standalone check expects 16 global follows.
+
+From the repository root, set `API_SRC` to a checkout containing #16518
+and build the image for the Kind node architecture:
 
 ```sh
+export LOG_API_IMAGE=kfp-log-load:$(git -C "$API_SRC" rev-parse --short HEAD)
+docker build -t "$LOG_API_IMAGE" -f "$API_SRC/backend/Dockerfile" "$API_SRC"
 GATES=1 LOG_FOLLOW_LIMIT=4 ./test/frontend-integration-test/log-load/run.sh
 node --test test/frontend-integration-test/log-load/gates.test.mjs
 ```
