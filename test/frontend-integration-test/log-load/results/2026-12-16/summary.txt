@@ -1,0 +1,120 @@
+standalone follow 128 201.173583984375 2197.104736328125
+standalone writes False
+all_both_first 27.334 12.261 -55.1 0
+all_both_ms 27.781 26.785 -3.6 0
+all_live-pod_first 18.317 11.538 -37.0 0
+all_live-pod_ms 18.354 11.657 -36.5 0
+all_init-driver_first 27.907 12.686 -54.5 0
+all_init-driver_ms 28.481 28.176 -1.1 1
+live_both_first 28.118 13.306 -52.7 0
+live_both_ms 28.63 25.473 -11.0 0
+live_live-pod_first 16.639 12.354 -25.8 0
+live_live-pod_ms 16.69 12.388 -25.8 0
+live_init-driver_first 28.753 13.595 -52.7 0
+live_init-driver_ms 29.197 26.301 -9.9 0
+past_both_first 13.336 7.29 -45.3 0
+past_both_ms 13.676 27.597 101.8 4
+past_live-pod_first 19.711 7.082 -64.1 0
+past_live-pod_ms 19.741 7.108 -64.0 0
+past_init-driver_first 10.543 7.355 -30.2 0
+past_init-driver_ms 11.164 29.302 162.5 4
+list_baseline 8.768 8.82 0.6 3
+list_random 8.952 9.287 3.7 3
+list_change 2.039 5.348 - 2 0
+small_baseline 5.829 5.847 0.3 2
+small_random 5.828 6.555 12.5 4
+small_change -0.076 12.041 - 4 2
+wide_baseline 9.355 9.551 2.1 4
+wide_random 9.736 10.215 4.9 3
+wide_change 4.073 6.937 - 3 1
+tasks_baseline 3.59 3.847 7.2 4
+tasks_random 3.804 3.991 4.9 3
+tasks_change 6.379 3.862 - 2 0
+standalone writes True
+all_both_first 28.342 12.206 -56.9 0
+all_both_ms 28.928 26.723 -7.6 0
+all_live-pod_first 17.284 11.011 -36.3 0
+all_live-pod_ms 17.323 11.035 -36.3 0
+all_init-driver_first 29.461 12.901 -56.2 0
+all_init-driver_ms 29.886 28.052 -6.1 0
+live_both_first 29.447 13.12 -55.4 0
+live_both_ms 29.988 26.194 -12.7 0
+live_live-pod_first 15.8 11.958 -24.3 0
+live_live-pod_ms 15.835 12.061 -23.8 0
+live_init-driver_first 31.163 15.159 -51.4 0
+live_init-driver_ms 31.842 27.737 -12.9 0
+past_both_first 15.553 7.247 -53.4 0
+past_both_ms 15.851 26.859 69.4 4
+past_live-pod_first 19.111 6.813 -64.3 0
+past_live-pod_ms 19.472 6.84 -64.9 0
+past_init-driver_first 10.884 7.528 -30.8 0
+past_init-driver_ms 12.33 27.923 126.5 4
+list_baseline 5.879 5.973 1.6 3
+list_random 6.095 7.065 15.9 4
+list_change 4.166 19.054 - 4 2
+tasks_baseline 3.968 3.979 0.3 2
+tasks_random 4.158 3.988 -4.1 2
+tasks_change 5.353 0.748 - 2 0
+submit_baseline 32.245 17.04 -47.2 3
+submit_random 41.476 16.871 -59.3 1
+submit_change 24.543 -1.59 - 0 1
+multi follow 32 19.032958984375 61.880126953125
+multi writes False
+all_both_first 43.992 14.653 -66.7 0
+all_both_ms 44.462 35.799 -19.5 0
+all_live-pod_first 24.767 14.074 -43.2 0
+all_live-pod_ms 24.807 14.132 -43.0 0
+all_init-driver_first 46.536 15.118 -67.5 0
+all_init-driver_ms 47.603 37.188 -21.9 0
+live_both_first 46.909 16.071 -65.7 0
+live_both_ms 48.272 35.593 -26.3 0
+live_live-pod_first 27.778 15.061 -45.8 0
+live_live-pod_ms 27.822 15.093 -45.8 0
+live_init-driver_first 50.703 16.187 -68.1 0
+live_init-driver_ms 51.11 37.26 -27.1 0
+past_both_first 15.365 10.373 -32.5 0
+past_both_ms 15.934 35.651 123.7 4
+past_live-pod_first 17.98 10.755 -40.2 0
+past_live-pod_ms 18.012 10.823 -39.9 0
+past_init-driver_first 13.614 9.876 -27.5 0
+past_init-driver_ms 14.48 36.604 152.8 4
+list_baseline 11.706 11.444 -2.2 1
+list_random 12.312 12.316 0.0 2
+list_change 4.71 7.074 - 2 2
+small_baseline 8.239 8.59 4.3 2
+small_random 9.317 9.697 4.1 2
+small_change 12.722 12.076 - 1 2
+wide_baseline 12.364 12.143 -1.8 1
+wide_random 13.519 13.704 1.4 2
+wide_change 9.291 11.893 - 2 3
+tasks_baseline 8.961 8.862 -1.1 2
+tasks_random 10.326 10.262 -0.6 1
+tasks_change 14.692 15.599 - 2 2
+multi writes True
+all_both_first 43.909 15.259 -65.2 0
+all_both_ms 44.486 36.874 -17.1 0
+all_live-pod_first 27.301 14.286 -47.7 0
+all_live-pod_ms 28.061 14.413 -48.6 0
+all_init-driver_first 46.058 15.936 -65.4 0
+all_init-driver_ms 47.377 39.003 -17.7 0
+live_both_first 48.32 16.668 -65.5 0
+live_both_ms 49.292 37.34 -24.2 0
+live_live-pod_first 38.371 15.407 -59.8 0
+live_live-pod_ms 38.402 15.458 -59.7 0
+live_init-driver_first 50.418 18.022 -64.3 0
+live_init-driver_ms 50.949 40.001 -21.5 0
+past_both_first 15.488 11.068 -28.5 0
+past_both_ms 16.163 35.969 122.5 4
+past_live-pod_first 23.216 10.76 -53.7 0
+past_live-pod_ms 23.428 10.788 -54.0 0
+past_init-driver_first 14.058 10.697 -23.9 0
+past_init-driver_ms 14.99 38.122 154.3 4
+list_baseline 8.494 8.706 2.5 3
+list_random 9.606 9.666 0.6 2
+list_change 12.77 10.861 - 2 1
+tasks_baseline 9.125 9.162 0.4 3
+tasks_random 9.876 10.149 2.8 3
+tasks_change 8.06 10.179 - 3 2
+submit_baseline 32.979 20.241 -38.6 1
+submit_random 34.821 23.824 -31.6 3
+submit_change 0.17 18.807 - 4 2
