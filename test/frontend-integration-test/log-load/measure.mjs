@@ -8,7 +8,10 @@ import assert from 'node:assert/strict';
 import { promisify } from 'node:util';
 
 const burst = process.env.BURST === '1';
-const submit = process.env.SUBMIT === '1';
+import { openFollow } from './gates.mjs';
+import { writeFileSync } from 'node:fs';
+const submit = process.env.WRITE_PHASE === '1';
+const pathMode = process.env.PLACEMENT;
 const submitted = new Set();
 const exec = promisify(execFile);
 async function usage() {
@@ -190,7 +193,8 @@ async function controls({backend, start, duration, id}){
   const jobs=[]
   for(let at=0; at<duration;at+=250){
     const tenant=(at/250)%2?'a':'b'
-    jobs.push(call(at,control('list',tenant,at%1000>=500)),call(at+100,control('tasks',tenant)))
+    if(submit && at%1000===0)jobs.push(call(at+150,control('submit',at%2000?'a':'b')))
+    jobs.push(call(at,control('list',tenant,!submit && at%1000>=500)),call(at+100,control('tasks',tenant)))
 
   }
   await Promise.all(jobs)
@@ -202,7 +206,7 @@ if(process.env.CONTROL_PROC){
   process.on('disconnect',()=>process.exit())
   process.send('ready')
 }else{
-  await benchmark(mode, mode==='multi'?multi:standalone,'api')
+  await benchmark(mode, mode==='multi'?multi:standalone,pathMode)
 }
 
 async function run({child,ui,backend}){
@@ -247,14 +251,85 @@ async function run({child,ui,backend}){
       await Promise.all(jobs)
       const rows=await bg
       await sample()
-      console.log(JSON.stringify({mode,id,start,end:now(),split,pattern,duration,n,span,logs,rows}))
-      assert.equal(rows.length,8*duration/1000)
+      console.log(JSON.stringify({mode,reader:pathMode,submit,id,start,end:now(),split,pattern,duration,n,span,logs,rows}))
+      assert.equal(rows.length,(submit?9:8)*duration/1000)
       assert.equal(logs.length,n)
       assert.deepEqual([...rows,...logs].filter(row=>row.error),[])
+    }
+    if(submit){
+      for(const loaded of reverse?[true,false]:[false,true]){
+        await window(true,loaded?'random':'baseline',60000,loaded?300:0)
+      }
+      return
     }
     await window(true,'warm',10000,50)
     for(const loaded of reverse?[true,false,false,true]:[false,true,true,false]){
       await window(true,loaded?'random':'baseline',48000,loaded?240:0)
     }
+    const gates = await verifyReader(ui,backend)
+    await sample()
+    writeFileSync('evidence/'+pathMode+'/gates.json',JSON.stringify(gates))
   }finally{driver.kill()}
+}
+
+async function verifyReader(ui, backend) {
+  const results = { mode, reader: pathMode, denied: [], aborts: [], follow: [] };
+  for (const tenant of ['a','b']) {
+    const other = tenant === 'a' ? 'b' : 'a';
+    if (mode === 'multi') {
+      for (const i of [0,2]) {
+        const response = await fetch(ui + logCase(i, other).path, {
+          headers: {'kubeflow-userid': tenant+'@example.test'},
+          signal: AbortSignal.timeout(8000), redirect: 'error',
+        });
+        const body = await response.text();
+        assert.equal(response.status,403);
+        assert.doesNotMatch(body,/live-[ab]-|past-[ab]-/);
+        results.denied.push(response.status);
+      }
+    }
+    for (const i of [1,3]) {
+      const spec = logCase(i,tenant);
+      const controller = new AbortController();
+      const response = await fetch(ui + spec.path, {
+        headers: {'kubeflow-userid': tenant+'@example.test','accept-encoding':'identity'},
+        signal: AbortSignal.any([controller.signal,AbortSignal.timeout(8000)]),
+      });
+      assert.equal(response.status,200);
+      const stream = response.body.getReader();
+      const {value} = await stream.read();
+      assert.ok(value.length > 0 && value.length < expected.get(spec.key).length);
+      assert.deepEqual(Buffer.from(value),expected.get(spec.key).subarray(0,value.length));
+      controller.abort();
+      await assert.rejects(stream.read(),{name:'AbortError'});
+      const retry = await read(ui,spec);
+      assert.equal(retry.error,undefined);
+      results.aborts.push({tenant,source:spec.source,retryMs:retry.ms});
+    }
+  }
+  if (pathMode === 'api') {
+    const limit = mode === 'multi' ? 4 : 16;
+    for (let round=0;round<2;round++) {
+      const controller = new AbortController();
+      const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
+      const first = [];
+      const start = now();
+      try {
+        for (let i=0;i<limit;i++) {
+          const sent = now();
+          await openFollow(backend,'a','live-pod',signal);
+          first.push(now()-sent);
+        }
+        const filledMs = now()-start;
+        await openFollow(backend,'a','live-pod',signal,true);
+        if (mode === 'multi') await openFollow(backend,'b','live-pod',signal);
+        assert.equal((await read(ui,logCase(0,'b'))).error,undefined);
+        results.follow.push({first,filledMs,limit,overload:429});
+      } finally {
+        controller.abort();
+      }
+      await sleep(1000);
+    }
+  }
+  return results;
 }

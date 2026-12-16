@@ -21,7 +21,6 @@ database="$cluster-db"
 out="evidence/$PLACEMENT"
 suite=test/frontend-integration-test/log-load
 cleanup() {
-  touch "$tmp/stop"
   # Keep client-side rate-limit evidence with the fixture log, before teardown.
   for api in api-true-main api-false-main; do
     echo "Kubernetes client waits for $api"
@@ -131,8 +130,7 @@ MARIADB_PASSWORD=$(openssl rand -hex 24)
 printf %s "$MARIADB_PASSWORD" | kubectl create secret generic logs-db --from-file=password=/dev/stdin
 MARIADB_PASSWORD="$MARIADB_PASSWORD" docker run -d --name "$database" --network "container:$cluster" \
   --cpuset-cpus="$SERVER_CPUS" -e MARIADB_DATABASE=mlpipeline -e MARIADB_USER=fixture \
-  -e MARIADB_PASSWORD -e MARIADB_RANDOM_ROOT_PASSWORD=1 mariadb:11.4 \
-  --slow-query-log=1 --slow-query-log-file=/var/lib/mysql/fixed.log --long-query-time=0 --log-output=FILE
+  -e MARIADB_PASSWORD -e MARIADB_RANDOM_ROOT_PASSWORD=1 mariadb:11.4
 unset MARIADB_PASSWORD
 for i in {1..90}; do
   if docker exec "$database" healthcheck.sh --connect --innodb_initialized; then break; fi
@@ -203,9 +201,6 @@ spec:
     - {name: KFP_LOG_SAR_CLIENT_QPS, value: "$LOG_RATE"}
     - {name: KFP_LOG_POD_CLIENT_BURST, value: "20"}
     - {name: KFP_LOG_SAR_CLIENT_BURST, value: "20"}
-    - {name: FIXED_STUDY, value: "1"}
-    - {name: LOG_LOOKUP_WAIT_MS, value: "$WAIT_MS"}
-    - {name: LOG_LOOKUP_QUEUE, value: "8"}
     - {name: MULTIUSER, value: "$mode"}
     - {name: KFP_LOG_ARCHIVE_KEY_FORMAT, value: "$layout"}
     - {name: POD_LOG_CONTAINER_NAME, value: main}
@@ -253,33 +248,8 @@ SELECT COUNT(*) FROM tasks;
 CHECKSUM TABLE run_details, tasks EXTENDED;
 SQL
 }
-# Set placement after startup to preserve startup and Go runtime sizing.
-docker update --cpuset-cpus "$DB_MASK" "$database"
-docker update --cpuset-cpus "$NODE_MASK" "$cluster"
-db_pid=$(docker inspect -f '{{.State.Pid}}' "$database")
-node_pid=$(docker inspect -f '{{.State.Pid}}' "$cluster")
-docker exec "$cluster" grep Cpus_allowed_list /proc/1/status
 snapshot > "$out/before.txt"
-sudo taskset -c "$CONTROL_CPU" python3 "$suite/db_cpu.py" "$db_pid" "$node_pid" \
-  "$DB_MASK" "$NODE_MASK" "$tmp/stop" > "$out/cpu.jsonl" &
-monitor=$!
-sleep 1
-test -s "$out/cpu.jsonl"
-node test/frontend-integration-test/log-load/measure.mjs "$standalone_port" "$multi_port" "$archive_port" "$tmp" >&3
-sleep 1
-touch "$tmp/stop"
-wait "$monitor"
+node "$suite/measure.mjs" "$standalone_port" "$multi_port" "$archive_port" "$tmp" >&3
 snapshot > "$out/after.txt"
 diff -u "$out/before.txt" "$out/after.txt"
-# Persist numeric statement timing only, never the SQL or arguments.
-docker exec "$database" cat /var/lib/mysql/fixed.log | python3 -c '
-import re,sys
-q=None
-for line in sys.stdin:
-    if line.startswith("# Query_time:"):
-        q=line.split()[2]
-    m=re.search(r"/\*fixed:([0-9]+-[0-9]+)\*/",line)
-    if m and q:
-        print(m[1],q)
-        q=None
-' > "$out/server.txt"
+WRITE_PHASE=1 node "$suite/measure.mjs" "$standalone_port" "$multi_port" "$archive_port" "$tmp" >&3

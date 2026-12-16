@@ -16,19 +16,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
-      DB_FIRST: ${{ matrix.replica }}
+      API_FIRST: ${{ matrix.replica }}
       REVERSE: ${{ matrix.order }}
       WAIT_MS: '0'
       LOG_RATE: '10'
       SAR: '0'
       MODE: ${{ matrix.mode }}
-      SUBMIT: '0'
+      SUBMIT: '1'
       LOG_API_IMAGE: kfp-log-qualification:local
       GOPROXY: https://proxy.golang.org|direct
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 20
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: frontend/.nvmrc
@@ -36,6 +37,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir evidence
+          # Build the paired PR code without the experimental timers or queue.
+          git restore --source=dd2de6cfffcee8f80b944ad53d1710d8f8c4ecdf -- backend/src/apiserver
+          git restore --source=6264e145c2562974969b0fc022015935d00a2e87 -- backend/src/apiserver/client_manager
           (npm ci --prefix frontend/server --no-audit && npm --prefix frontend/server run build) &
           ui=$!
           go version
@@ -71,14 +75,10 @@ jobs:
           lscpu -p=cpu,core,socket > evidence/topology.csv
           read -r db node CONTROL_CPU UI_CPU < <(python3 "$suite/db_cpu.py" layout)
           export CONTROL_CPU UI_CPU SERVER_CPUS="$db,$node" BURST=0
-          placements=(shared dedicated)
-          if [[ $DB_FIRST == 1 ]]; then placements=(dedicated shared); fi
+          placements=(direct api)
+          if [[ $API_FIRST == 1 ]]; then placements=(api direct); fi
           for PLACEMENT in "${placements[@]}"; do
             export PLACEMENT DB_MASK="$SERVER_CPUS" NODE_MASK="$SERVER_CPUS"
-            if [[ $PLACEMENT == dedicated ]]; then
-              DB_MASK=$db
-              NODE_MASK=$node
-            fi
             out=evidence/$PLACEMENT
             mkdir "$out"
             taskset -c "$CONTROL_CPU,$UI_CPU" "$suite/run.sh" >"$out/$BURST.jsonl" 2>/tmp/logs || {
@@ -87,16 +87,13 @@ jobs:
             }
             grep -E '^(max_connections|Max_used_connections|Connection_errors_max_connections|Cpus_allowed_list|10\.42\.)' /tmp/logs | tee "$out/$BURST-db.txt"
             wc -l "$out"/*
-            test "$(wc -l < $out/0.jsonl)" = 5
-            test "$(wc -l < $out/server.txt)" = 808
-            test "$(grep -h '^WIRE .* execute ' $out/0-api-*.txt | wc -l)" = 808
-            test "$(grep -h '^STAGES .*"engine":[1-9]' $out/0-api-*.txt | wc -l)" = 400
-            test "$(grep -h '^STAGES .*"cpu":' $out/0-api-*.txt | wc -l)" = 404
+            test "$(wc -l < $out/0.jsonl)" = 7
+            test -s "$out/gates.json"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: cpu-${{ matrix.mode }}-${{ matrix.replica }}-${{ matrix.order }}
+          name: readers-${{ matrix.mode }}-${{ matrix.replica }}-${{ matrix.order }}
           path: evidence/
           retention-days: 7
       - name: Require clean workload
