@@ -900,6 +900,7 @@ func (s *TaskStore) ListTasks(filterContext *model.FilterContext, opts *list.Opt
 	}
 
 	// Use a transaction to make sure we're returning the total_size of the same rows queried
+	endStage := opts.Probe.Span("begin")
 	tx, err := beginTaskReadSnapshot(s.db)
 	if err != nil {
 		glog.Errorf("Failed to start transaction to list tasks")
@@ -907,6 +908,8 @@ func (s *TaskStore) ListTasks(filterContext *model.FilterContext, opts *list.Opt
 	}
 	defer tx.Rollback()
 
+	endStage()
+	endStage = opts.Probe.Span("rows")
 	rows, err := tx.Query(rowsSQL, rowsArgs...)
 	if err != nil {
 		tx.Rollback()
@@ -923,11 +926,15 @@ func (s *TaskStore) ListTasks(filterContext *model.FilterContext, opts *list.Opt
 		return errorF(err)
 	}
 
+	endStage()
+	endStage = opts.Probe.Span("count")
 	var totalSize int
 	if err := tx.QueryRow(sizeSQL, sizeArgs...).Scan(&totalSize); err != nil {
 		return errorF(err)
 	}
 
+	endStage()
+	endStage = opts.Probe.Span("related")
 	var next string
 	if len(exps) > opts.PageSize {
 		next, err = opts.NextPageToken(cursors[opts.PageSize])
@@ -939,6 +946,9 @@ func (s *TaskStore) ListTasks(filterContext *model.FilterContext, opts *list.Opt
 	if err := hydrateArtifactsForTasks(tx, exps, s.dbDialect); err != nil {
 		return errorF(err)
 	}
+	endStage()
+	endStage = opts.Probe.Span("commit")
+	defer endStage()
 	if err := tx.Commit(); err != nil {
 		return errorF(err)
 	}

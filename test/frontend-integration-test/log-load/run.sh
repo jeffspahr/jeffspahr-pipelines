@@ -21,7 +21,7 @@ cleanup() {
   # Keep client-side rate-limit evidence with the fixture log, before teardown.
   for api in api-true-main api-false-main; do
     echo "Kubernetes client waits for $api"
-    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep -E '^(CONTROLTIME|REJECTION) ' > "evidence/$BURST-$api.txt" || true
+    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep -E '^(CONTROLTIME|REJECTION|STAGES|SQLPOOL|QUEUE) ' > "evidence/$BURST-$api.txt" || true
   done
   echo "MariaDB connection budget and cumulative pressure"
   kubectl exec -i logs-db --request-timeout=5s -- sh -c \
@@ -214,6 +214,8 @@ spec:
     - {name: KFP_LOG_SAR_CLIENT_QPS, value: "$LOG_RATE"}
     - {name: KFP_LOG_POD_CLIENT_BURST, value: "20"}
     - {name: KFP_LOG_SAR_CLIENT_BURST, value: "20"}
+    - {name: LOG_LOOKUP_WAIT_MS, value: "$WAIT_MS"}
+    - {name: LOG_LOOKUP_QUEUE, value: "8"}
     - {name: MULTIUSER, value: "$mode"}
     - {name: KFP_LOG_ARCHIVE_KEY_FORMAT, value: "$layout"}
     - {name: POD_LOG_CONTAINER_NAME, value: main}

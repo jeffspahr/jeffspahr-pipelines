@@ -17,6 +17,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"github.com/kubeflow/pipelines/backend/src/apiserver/benchtrace"
 	"sort"
 
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -239,7 +240,10 @@ func (s *BaseRunServer) listRunsWithHydration(ctx context.Context, pageToken str
 			ReferenceKey: &model.ReferenceKey{Type: model.ExperimentResourceType, ID: experimentID},
 		}
 	}
+	opts.Probe = benchtrace.From(ctx)
+	done := opts.Probe.Span("store")
 	runs, totalSize, token, err := s.resourceManager.ListRunsWithHydration(filterContext, opts, hydrateTasks)
+	done()
 	if err != nil {
 		return nil, 0, "", err
 	}
@@ -732,7 +736,10 @@ func (s *RunServer) ListTasks(ctx context.Context, request *apiv2.ListTasksReque
 		return nil, util.Wrap(err, "Failed to create list options")
 	}
 
+	opts.Probe = benchtrace.From(ctx)
+	done := opts.Probe.Span("store")
 	tasks, totalSize, nextPageToken, err := s.resourceManager.ListTasks(runID, parentID, "", opts)
+	done()
 	if err != nil {
 		return nil, util.Wrap(err, "Failed to list tasks")
 	}
@@ -741,7 +748,9 @@ func (s *RunServer) ListTasks(ctx context.Context, request *apiv2.ListTasksReque
 	for _, task := range tasks {
 		taskIDs = append(taskIDs, task.UUID)
 	}
+	finishChildren := benchtrace.From(ctx).Span("children")
 	childTasksByParent, err := s.resourceManager.GetTaskChildrenByParentIDs(taskIDs)
+	finishChildren()
 	if err != nil {
 		return nil, util.Wrap(err, "Failed to get task children")
 	}
@@ -868,12 +877,15 @@ func filterTaskChildrenByRun(childTasks []*model.Task, runID string) []*model.Ta
 
 // canAccessRun verifies if the current user has access to a specified run utilizing the provided resource attributes.
 func (s *BaseRunServer) canAccessRun(ctx context.Context, runId string, resourceAttributes *authorizationv1.ResourceAttributes) error {
+	defer benchtrace.From(ctx).Span("access")()
 	if !common.IsMultiUserMode() {
 		// Skip authz if not multi-user mode.
 		return nil
 	}
 	if runId != "" {
+		endScope := benchtrace.From(ctx).Span("scope")
 		run, err := s.resourceManager.GetRun(runId)
+		endScope()
 		if err != nil {
 			return util.Wrapf(err, "Failed to authorize with the run ID %v", runId)
 		}

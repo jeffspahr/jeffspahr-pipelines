@@ -289,6 +289,7 @@ func (s *RunStore) ListRuns(
 	}
 
 	// Use a transaction to make sure we're returning the total_size of the same rows queried
+	endStage := opts.Probe.Span("begin")
 	tx, err := s.db.Begin()
 	if err != nil {
 		glog.Error("Failed to start transaction to list runs")
@@ -296,6 +297,8 @@ func (s *RunStore) ListRuns(
 	}
 	defer tx.Rollback()
 
+	endStage()
+	endStage = opts.Probe.Span("rows")
 	rows, err := tx.Query(rowsSql, rowsArgs...)
 	if err != nil {
 		return errorF(err)
@@ -313,6 +316,8 @@ func (s *RunStore) ListRuns(
 	// totalSize is -1 when the caller opted out of it via opts.SkipCount, since
 	// computing it requires a second, potentially expensive query that some
 	// callers (e.g. a paginated UI that never displays the total) don't need.
+	endStage()
+	endStage = opts.Probe.Span("count")
 	totalSize := -1
 	if !opts.SkipCount {
 		sizeSQL, sizeArgs, err := s.buildSelectRunsQuery(true, opts, filterContext)
@@ -337,6 +342,8 @@ func (s *RunStore) ListRuns(
 		}
 	}
 
+	endStage()
+	endStage = opts.Probe.Span("commit")
 	err = tx.Commit()
 	if err != nil {
 		glog.Error("Failed to commit transaction to list runs")
@@ -344,6 +351,9 @@ func (s *RunStore) ListRuns(
 	}
 
 	// Either hydrate full task details or just populate task counts for the runs we return on this page
+	endStage()
+	endStage = opts.Probe.Span("related")
+	defer endStage()
 	if len(runs) <= opts.PageSize {
 		if hydrateTasks {
 			if err := s.hydrateTasksForRuns(runs); err != nil {

@@ -245,9 +245,16 @@ async function run({child,ui,backend}){
       assert.equal(logs.length,n)
     }
     await window(true,'warm',10000,50)
-    await window(true,'baseline',20000,0)
+    await window(true,'baseline',60000,0)
+    for (const phase of reverse?['random','aligned']:['aligned','random']) {
+      await window(true,phase,60000,300)
+    }
+    await window(true,'recovery',60000,0)
+    for(let rep=0;rep<3;rep++){
+      const waves=[[10,0],[50,0],[100,0],[250,0],[50,1000],[50,5000]]
+      for (const [n,span] of reverse?waves.reverse():waves) await window(true,'wave',7000+span,n,span)
+    }
     await window(true,'poll250',20000,500)
-    await window(true,'recovery',20000,0)
-    for (const span of [0,100,500,1000,5000]) await window(true,'wave',12000,50,span)
+    await window(true,'final',20000,0)
   }finally{driver.kill()}
 }

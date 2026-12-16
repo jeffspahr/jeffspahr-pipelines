@@ -22,6 +22,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/kubeflow/pipelines/backend/src/apiserver/benchtrace"
 	"math"
 	"reflect"
 	"regexp"
@@ -210,6 +211,7 @@ func (t *token) marshal() (string, error) {
 // encapsulates all the logic required for making the query for an initial set
 // of results as well as subsequent pages of results.
 type Options struct {
+	Probe *benchtrace.Trace `json:"-"`
 	// Derived from the trusted endpoint model, never serialized as authority.
 	orderingVersionRequired bool
 	PageSize                int

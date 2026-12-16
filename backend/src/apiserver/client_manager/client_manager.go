@@ -316,6 +316,19 @@ func (c *ClientManager) init(options *Options) error {
 	glog.Info("DB client initialized successfully")
 
 	c.db = db
+	go func() {
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-options.Context.Done():
+				return
+			case now := <-tick.C:
+				st := db.Stats()
+				fmt.Printf("SQLPOOL %d %d %d %d %d\n", now.UnixMilli(), st.InUse, st.OpenConnections, st.WaitCount, st.WaitDuration.Microseconds())
+			}
+		}
+	}()
 	c.backfillDB = backfillDB
 	c.gcIndexChecker = gcIndexChecker
 	if !options.UsePipelineKubernetesStorage {

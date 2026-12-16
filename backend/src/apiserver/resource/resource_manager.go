@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
+	"github.com/kubeflow/pipelines/backend/src/apiserver/benchtrace"
 	"io"
 	"net"
 	"reflect"
@@ -161,6 +162,8 @@ type ResourceManagerOptions struct {
 
 type ResourceManager struct {
 	logLookups                chan struct{}
+	logWaiters                chan struct{}
+	logLookupWait             time.Duration
 	experimentStore           storage.ExperimentStoreInterface
 	pipelineStore             storage.PipelineStoreInterface
 	jobStore                  storage.JobStoreInterface
@@ -844,7 +847,9 @@ func (r *ResourceManager) CreateRun(ctx context.Context, run *model.Run) (*model
 		return nil, util.NewInternalServerError(err, "Failed to create a run due to error fetching manifest")
 	}
 
+	endrender := benchtrace.From(ctx).Span("render")
 	executionSpec, err := tmpl.RunWorkflow(run, runWorkflowOptions)
+	endrender()
 	if err != nil {
 		return nil, util.Wrap(err, "Failed to generate the ExecutionSpec")
 	}
@@ -940,7 +945,9 @@ func (r *ResourceManager) CreateRun(ctx context.Context, run *model.Run) (*model
 		}
 	}
 
+	endworkflow := benchtrace.From(ctx).Span("workflow")
 	newExecSpec, executionCreated, err := r.createRunExecution(ctx, run, executionSpec)
+	endworkflow()
 	if err != nil {
 		workflowOutcomeUnknown = !isConfirmedCreateRejection(err)
 		if err, ok := err.(net.Error); ok && err.Timeout() {
@@ -986,7 +993,9 @@ func (r *ResourceManager) CreateRun(ctx context.Context, run *model.Run) (*model
 	run.State = model.RuntimeStatePending
 	run.Conditions = string(run.State.ToExecutionPhase())
 
+	endpersist := benchtrace.From(ctx).Span("persist")
 	newRun, err := r.runStore.CreateRun(run)
+	endpersist()
 	if err != nil {
 		return nil, util.Wrap(err, "Failed to create a run")
 	}
@@ -994,7 +1003,9 @@ func (r *ResourceManager) CreateRun(ctx context.Context, run *model.Run) (*model
 	runPersisted = true
 
 	// Upon run creation, update owning experiment
+	endexperiment := benchtrace.From(ctx).Span("experiment")
 	err = r.experimentStore.SetLastRunTimestamp(newRun)
+	endexperiment()
 	if err != nil {
 		return nil, util.Wrap(err, fmt.Sprintf("Failed to set last run timestamp on experiment %s for run %s", newRun.ExperimentId, newRun.UUID))
 	}
@@ -4230,6 +4241,7 @@ func (r *ResourceManager) authenticate(ctx context.Context) (string, error) {
 func (r *ResourceManager) reviewAccess(ctx context.Context, userIdentity string, resourceAttributes *authorizationv1.ResourceAttributes) error {
 	glog.Infof("User: %s, ResourceAttributes: %+v", userIdentity, resourceAttributes)
 	glog.Info("Authorizing request")
+	finishReview := benchtrace.From(ctx).Span("sar")
 	result, err := r.subjectAccessReviewClient.Create(
 		ctx,
 		&authorizationv1.SubjectAccessReview{
@@ -4240,6 +4252,7 @@ func (r *ResourceManager) reviewAccess(ctx context.Context, userIdentity string,
 		},
 		v1.CreateOptions{},
 	)
+	finishReview()
 	if err != nil {
 		if netError, ok := err.(net.Error); ok && netError.Timeout() {
 			reportErr := util.NewUnavailableServerError(
