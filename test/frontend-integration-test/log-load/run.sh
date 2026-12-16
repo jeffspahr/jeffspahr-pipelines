@@ -34,7 +34,8 @@ SQL
   docker rm -fv "$cluster" || true
   rm -rf "$tmp"
 }
-docker run -d --privileged --cpuset-cpus=2,3 --name "$cluster" --hostname lognode \
+docker save "$LOG_API_IMAGE" -o "$tmp/local.tar"
+docker run -d -v "$tmp/local.tar:/var/lib/rancher/k3s/agent/images/local.tar:ro" --privileged --cpuset-cpus=2,3 --name "$cluster" --hostname lognode \
   rancher/k3s:v1.33.4-k3s1 server --disable=traefik,servicelb,metrics-server,local-storage --disable-network-policy
 gateway=$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cluster")
 trap cleanup EXIT
@@ -44,7 +45,7 @@ for i in {1..90}; do
   sleep 1
 done
 kubectl wait node/lognode --for=condition=Ready --timeout=90s || { docker logs "$cluster" 2>&1 | grep 'level=error' | cut -c1-200 |tail -10; exit 1; }
-docker save "$LOG_API_IMAGE" | docker exec -i "$cluster" k3s ctr images import -
+kubectl get node lognode -o jsonpath='{.status.images[*].names}' | tr ' ' '\n' | grep kfp-log-qualification || true
 kubectl get nodes -o wide
 docker exec "$cluster" grep Cpus_allowed_list /proc/1/status
 grep Cpus_allowed_list /proc/self/status
