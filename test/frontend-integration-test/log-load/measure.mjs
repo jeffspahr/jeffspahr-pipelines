@@ -248,6 +248,6 @@ async function run({child,ui,backend}){
     await window(true,'baseline',20000,0)
     await window(true,'poll250',20000,500)
     await window(true,'recovery',20000,0)
-    for (const span of [0,100,500,1000,5000]) await window(true,'wave',7000+span,50,span)
+    for (const span of [0,100,500,1000,5000]) await window(true,'wave',12000,50,span)
   }finally{driver.kill()}
 }
