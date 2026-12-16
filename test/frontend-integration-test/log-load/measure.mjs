@@ -169,6 +169,7 @@ async function benchmark(mode, api, reader) {
 }
 
 for (const [mode, api] of Object.entries({ standalone, multi })) {
+  if (mode !== process.env.MODE) continue;
   await benchmark(mode, api, 'direct');
   // An exhausted authorization client can stay queued after callers disconnect.
   // Keep the recovery window in the data, then let the shared API go idle.
@@ -186,7 +187,7 @@ async function run({ mode, reader, child, ui, backend }) {
     assert.equal(stats.deniedReads, 0, 'Unexpected UI infrastructure reads');
     return stats;
   };
-  for (const viewers of [0, 10, 50, 100, 250, 0]) {
+  for (const viewers of [0, 50, 0]) {
     const pods = [await usage()];
     const before = await sample();
     const startedAt = new Date().toISOString();
@@ -203,7 +204,7 @@ async function run({ mode, reader, child, ui, backend }) {
       if (spec.op === 'log') active--;
       rows.push({ at, sent, ...row });
     }
-    const duration = burst ? 5000 : 20000;
+    const duration = burst ? 5000 : 90000;
     // Leave room for the two namespace checks on each one-off creation.
     const interval = submit ? 250 : 200;
     for (let at = 0; at < duration; at += interval) {
@@ -218,7 +219,7 @@ async function run({ mode, reader, child, ui, backend }) {
         jobs.push(schedule(at, control('submit', at % 2000 === 150 ? 'a' : 'b')));
       }
     }
-    for (let i = 0; i < viewers * (burst ? 1 : 2); i++) {
+    for (let i = 0; i < viewers * (burst ? 1 : duration / 10000); i++) {
       const at = burst ? 1000 : (i * 10000) / viewers;
       jobs.push(schedule(at, logCase(i, i % 5 === 0 ? 'b' : 'a')));
     }

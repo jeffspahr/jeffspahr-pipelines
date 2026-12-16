@@ -21,7 +21,7 @@ cleanup() {
   # Keep client-side rate-limit evidence with the fixture log, before teardown.
   for api in api-true-main api-false-main; do
     echo "Kubernetes client waits for $api"
-    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep '^BENCH' > "evidence/$BURST-$api.txt" || true
+    kubectl logs "$api" --request-timeout=5s 2>/dev/null | grep 'client-side throttling' > "evidence/$BURST-$api.txt" || true
   done
   echo "MariaDB connection budget and cumulative pressure"
   kubectl exec -i logs-db --request-timeout=5s -- sh -c \
@@ -209,8 +209,6 @@ spec:
     - {name: OBJECTSTORECONFIG_PORT, value: "8333"}
     - {name: OBJECTSTORECONFIG_REGION, value: us-east-1}
     - {name: OBJECTSTORECONFIG_SECURE, value: "false"}
-    - {name: RAISE_pods, value: "$PODS"}
-    - {name: RAISE_sar, value: "$SAR"}
     - {name: MULTIUSER, value: "$mode"}
     - {name: KFP_LOG_ARCHIVE_KEY_FORMAT, value: "$layout"}
     - {name: POD_LOG_CONTAINER_NAME, value: main}

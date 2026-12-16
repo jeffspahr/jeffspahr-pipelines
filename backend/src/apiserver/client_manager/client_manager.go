@@ -394,14 +394,11 @@ func kubernetesClientParameters() util.ClientParameters {
 func (c *ClientManager) LogResourceManager() *resource.ResourceManager {
 	timeout := common.GetDurationConfig(initConnectionTimeout)
 	params := kubernetesClientParameters()
-	params.Probe = "pods"
 	core := client.CreateKubernetesCoreOrFatal(timeout, params)
 	var sar client.SubjectAccessReviewInterface
 	var authenticators []auth.Authenticator
 	if common.IsMultiUserMode() {
-		params.Probe = "sar"
 		sar = client.CreateSubjectAccessReviewClientOrFatal(timeout, params)
-		params.Probe = ""
 		authenticators = auth.GetAuthenticators(client.CreateTokenReviewClientOrFatal(timeout, params))
 	}
 	manager := resource.NewLogResourceManager(c, core, sar, authenticators)
