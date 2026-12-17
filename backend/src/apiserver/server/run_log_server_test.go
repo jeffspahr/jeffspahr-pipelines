@@ -666,3 +666,55 @@ func TestReadRunLogRevokesIdleFollow(t *testing.T) {
 	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
 	require.Equal(t, int32(2), review.calls.Load())
 }
+
+func TestRunLogDropsWritesAfterRevocation(t *testing.T) {
+	ctx, revoke := context.WithCancelCause(t.Context())
+	rec := httptest.NewRecorder()
+	dst := &runLogResponseWriter{ResponseWriter: rec, ctx: ctx, kind: "finite", started: time.Now()}
+	_, err := io.WriteString(dst, "allowed")
+	require.NoError(t, err)
+	defer dst.stop()
+	revoke(resource.ErrLogLeaseExpired)
+	n, err := io.WriteString(dst, "buffered")
+	require.ErrorIs(t, err, context.Canceled)
+	require.Zero(t, n)
+	require.Equal(t, "allowed", rec.Body.String())
+}
+
+type waitingLogStore struct {
+	storage.ObjectStore
+	canceled error
+}
+
+func (s *waitingLogStore) GetFileReader(ctx context.Context, _ string) (io.ReadCloser, error) {
+	<-ctx.Done()
+	s.canceled = context.Cause(ctx)
+	return nil, ctx.Err()
+}
+
+func TestReadRunLogRevokesPendingArchive(t *testing.T) {
+	previous := viper.Get(common.MultiUserMode)
+	viper.Set(common.MultiUserMode, true)
+	t.Cleanup(func() { viper.Set(common.MultiUserMode, previous) })
+	t.Setenv("KFP_LOG_ARCHIVE_KEY_FORMAT", "")
+	clients, _, run := initWithOneTimeRun(t)
+	defer clients.Close()
+	clients.SubjectAccessReviewClientFake = &revokingLogReview{}
+	clients.KubernetesCoreClientFake = &logTestKubernetesCore{Interface: fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tenant-a", UID: "tenant-uid"}})}
+	const manifest = `{"metadata":{"creationTimestamp":"2026-11-12T01:02:03Z"}}`
+	_, err := clients.DB().Exec("UPDATE run_details SET ImportedFrom=?, Namespace=?, Name=?, WorkflowRuntimeManifest=? WHERE UUID=?", "source", "tenant-a", "flow-a", manifest, run.UUID)
+	require.NoError(t, err)
+	store := &waitingLogStore{}
+	clientsWithStorage := &archiveClientManager{ClientManagerInterface: clients, store: store}
+	server := NewRunLogServer(resource.NewResourceManager(clientsWithStorage, &resource.ResourceManagerOptions{}))
+	ctx, cancel := context.WithTimeout(t.Context(), 16*time.Second)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/log", nil)
+	req.Header.Set(common.GoogleIAPUserIdentityHeader, common.GoogleIAPUserIdentityPrefix+"user@google.com")
+	rec := httptest.NewRecorder()
+	server.ReadRunLog(rec, mux.SetURLVars(req, map[string]string{RunKey: run.UUID, NodeKey: "pod-a"}))
+	require.ErrorIs(t, store.canceled, resource.ErrLogLeaseExpired)
+	require.Equal(t, http.StatusForbidden, rec.Code)
+	require.Empty(t, rec.Header().Get("X-KFP-Log-Source"))
+	require.NotContains(t, rec.Body.String(), "private-artifacts")
+}
