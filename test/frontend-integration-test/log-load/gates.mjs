@@ -14,7 +14,7 @@ const headers = (tenant) => ({
   'accept-encoding': 'identity',
 });
 
-async function isolatedUI(api, tmp, mode, run) {
+export async function isolatedUI(api, tmp, mode, run) {
   const dir = await mkdtemp(tmp + '/gates-');
   await symlink(tmp + '/static', dir + '/static');
   const backend = bridge({ host: '127.0.0.1', port: Number(api) }).listen(dir + '/api.sock');

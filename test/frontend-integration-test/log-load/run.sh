@@ -171,6 +171,7 @@ for tenant in a b; do
     }' >"$tmp/archive"
     key="private-artifacts/logs-$tenant/shared-wf/2026/12/10/$pod/main.log"
     curl -fsS -X PUT --data-binary @"$tmp/archive" "$bucket/$key"
+    curl -fsS -X PUT --data-binary @"$tmp/archive" "$bucket/${key/2026\/12\/10/2026\/12\/11}"
     kubectl -n "logs-$tenant" wait --for=condition=Ready "pod/$pod" --timeout=120s
   done
 done
@@ -275,6 +276,13 @@ YAML
     sleep 1
   done
   node test/frontend-integration-test/log-load/gates.mjs "$standalone_port" "$multi_port" "$tmp" "$archive_port" | tee "$tmp/gates.jsonl" >&3
+  for phase in live deleted; do
+    if [[ $phase == deleted ]]; then
+      kubectl -n logs-a delete pod live-pod init-driver --timeout=120s
+    fi
+    (cd frontend && node browser17.mjs standalone "$standalone_port" "$phase") >&3
+    (cd frontend && node browser17.mjs multi "$multi_port" "$phase") >&3
+  done
   for mode in standalone multi; do
     if ! grep -Fxq "{\"mode\":\"$mode\",\"rollback\":\"passed\"}" "$tmp/gates.jsonl"; then
       echo "Missing rollback result for $mode" >&2
