@@ -18,6 +18,19 @@ const api = createServer((req, res) => {
   if (path.endsWith('/log')) {
     const hit = { at: Date.now(), path, user: req.headers['kubeflow-userid'] };
     logs.push(hit);
+    if (test === 'tabs' && !path.includes('limited')) {
+      const count = logs.filter((row) => row.path === path).length;
+      const line = 'live-a-live-pod'.padEnd(127) + '\n';
+      const body = line.repeat(32 * count - 1) + ('now-' + count + '-records').padEnd(127) + '\n';
+      if (path.includes('slow') && count === 1) setTimeout(finish, 13500);
+      else finish();
+      function finish() {
+        hit.sent = Date.now();
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        res.end(body);
+      }
+      return;
+    }
     if (
       test === 'tabs' &&
       path.includes('limited') &&
@@ -27,7 +40,7 @@ const api = createServer((req, res) => {
       res.end('overloaded');
       return;
     }
-    if (test === 'stall') {
+    if (test === 'stall' || (test === 'switch' && path.includes('live-pod'))) {
       res.on('close', () => (hit.closed = true));
       return;
     }
@@ -101,6 +114,20 @@ const api = createServer((req, res) => {
       ],
     },
   ];
+  if (test === 'switch') {
+    pipeline_spec.root.dag.tasks.next = {
+      taskInfo: { name: 'next' },
+      componentRef: { name: 'comp-print' },
+      dependentTasks: ['print'],
+    };
+    tasks.push({
+      ...tasks[1],
+      task_id: 'next-task',
+      name: 'next',
+      display_name: 'next',
+      pods: [{ name: 'init-driver', type: 'EXECUTOR' }],
+    });
+  }
   res.writeHead(200, { 'content-type': 'application/json' });
   res.end(
     JSON.stringify(
@@ -119,14 +146,33 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const evidence = (data) => console.log(JSON.stringify({ mode, phase, ...data }));
 async function check(origin) {
   const root = origin + '/pipeline/';
+  if (process.env.SWITCH) {
+    test = 'switch';
+    const page = await browser.newPage({
+      extraHTTPHeaders: { 'kubeflow-userid': 'a@example.test' },
+    });
+    page.setDefaultTimeout(8000);
+    await page.goto(root + '#/runs/details/run-a?ns=logs-a');
+    await page.getByText('print', { exact: true }).first().click();
+    await page.getByText('Logs', { exact: true }).first().click();
+    await until(() => logs.length);
+    await page.getByText('next', { exact: true }).first().click();
+    await until(() => logs[0].closed);
+    if (logs.length === 1) await page.getByText('Logs', { exact: true }).first().click();
+    await page.getByText('live-a-init-driver', { exact: false }).first().waitFor();
+    assert.equal(logs.length, 2);
+    evidence({ test, firstClosed: logs[0].closed, paths: logs.map((h) => h.path) });
+    await page.close();
+    return;
+  }
   if (process.env.TABS) {
     test = 'tabs';
     await Promise.all(
-      ['normal', 'limited', 'offline', 'normal-b'].map(async (name) => {
+      ['normal', 'limited', 'offline', 'normal-b', 'slow'].map(async (name) => {
         const page = await browser.newPage({
           extraHTTPHeaders: { 'kubeflow-userid': 'a@example.test' },
         });
-        page.setDefaultTimeout(15000);
+        page.setDefaultTimeout(22000);
         await page.goto(root + '#/runs/details/' + name + '?ns=logs-a');
         await page.getByText('print', { exact: true }).first().click();
         const first = page.waitForResponse((r) => r.url().includes('/k8s/pod/logs?'));
@@ -148,16 +194,24 @@ async function check(origin) {
         }
         const second = await next;
         assert.equal(second.status(), 200);
-        await page.getByText('live-a-live-pod', { exact: false }).first().waitFor();
+        await page
+          .getByText(name === 'limited' ? 'live-a-live-pod' : 'now-2-records', { exact: false })
+          .first()
+          .waitFor();
         const rows = hits();
         assert.equal(rows.length, 2);
+        if (name !== 'limited') assert.ok(rows[1].at > rows[0].sent);
         const interval = rows[1].at - rows[0].at;
+        const sizes = [(await response.body()).length, (await second.body()).length];
+        assert.deepEqual(sizes, name === 'limited' ? [10, 4096] : [4096, 8192]);
         evidence({
           test,
           name,
           first: response.status(),
           second: second.status(),
           interval,
+          bytes: sizes,
+          afterFinishMs: rows[1].at - rows[0].sent,
           reconnectGap: reconnect ? rows[1].at - reconnect : null,
         });
         if (name === 'limited') assert.ok(interval >= 15000);
