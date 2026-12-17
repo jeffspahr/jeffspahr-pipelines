@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:32:21 PST
+Duration: 3.02s, Total samples = 2.90s (95.94%)
+Showing nodes accounting for 2.77s, 95.52% of 2.90s total
+Dropped 41 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 83
+      flat  flat%   sum%        cum   cum%
+     0.97s 33.45% 33.45%      0.97s 33.45%  runtime.kevent
+     0.43s 14.83% 48.28%      0.43s 14.83%  internal/bytealg.IndexByteString
+     0.31s 10.69% 58.97%      0.31s 10.69%  runtime.memmove
+     0.26s  8.97% 67.93%      0.26s  8.97%  runtime.pthread_kill
+     0.17s  5.86% 73.79%      0.17s  5.86%  runtime.usleep
+     0.12s  4.14% 77.93%      0.17s  5.86%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.06s  2.07% 80.00%      0.14s  4.83%  bufio.(*Writer).Write
+     0.06s  2.07% 82.07%      0.29s 10.00%  bytes.Index
+     0.06s  2.07% 84.14%      0.06s  2.07%  runtime.madvise
+     0.04s  1.38% 85.52%      0.09s  3.10%  bytes.TrimLeft
+     0.04s  1.38% 86.90%      0.04s  1.38%  runtime.pthread_cond_wait
+     0.03s  1.03% 87.93%      0.48s 16.55%  bufio.(*Scanner).Scan
+     0.03s  1.03% 88.97%      0.03s  1.03%  bytes.makeASCIISet (inline)
+     0.03s  1.03% 90.00%      0.03s  1.03%  runtime.procyieldAsm
+     0.02s  0.69% 90.69%      0.02s  0.69%  bytes.(*asciiSet).contains (inline)
+     0.02s  0.69% 91.38%      1.30s 44.83%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.copyRecords
+     0.02s  0.69% 92.07%      0.02s  0.69%  internal/runtime/atomic.(*UnsafePointer).Load (inline)
+     0.02s  0.69% 92.76%      0.02s  0.69%  runtime.memclrNoHeapPointers
+     0.02s  0.69% 93.45%      0.02s  0.69%  runtime.releasem (inline)
+     0.01s  0.34% 93.79%      0.44s 15.17%  bytes.IndexByte (inline)
+     0.01s  0.34% 94.14%      0.39s 13.45%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.plainArchiveLine
+     0.01s  0.34% 94.48%      0.18s  6.21%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeBytesLn
+     0.01s  0.34% 94.83%      0.19s  6.55%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeLogLn
+     0.01s  0.34% 95.17%      0.03s  1.03%  runtime.(*mcache).nextFree
+     0.01s  0.34% 95.52%      0.03s  1.03%  runtime.mallocgcTinySC2

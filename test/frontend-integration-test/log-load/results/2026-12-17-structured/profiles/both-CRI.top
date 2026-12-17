@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:31:52 PST
+Duration: 2.93s, Total samples = 2.50s (85.37%)
+Showing nodes accounting for 2.41s, 96.40% of 2.50s total
+Dropped 39 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 79
+      flat  flat%   sum%        cum   cum%
+     0.88s 35.20% 35.20%      1.70s 68.00%  regexp.(*Regexp).tryBacktrack
+     0.45s 18.00% 53.20%      0.45s 18.00%  runtime.madvise
+     0.42s 16.80% 70.00%      0.42s 16.80%  regexp.(*bitState).shouldVisit (inline)
+     0.22s  8.80% 78.80%      0.22s  8.80%  regexp/syntax.(*Inst).MatchRunePos
+     0.11s  4.40% 83.20%      0.14s  5.60%  regexp.(*inputBytes).step
+     0.06s  2.40% 85.60%      0.06s  2.40%  runtime.pthread_cond_signal
+     0.05s  2.00% 87.60%      0.05s  2.00%  internal/runtime/atomic.(*UnsafePointer).Load (inline)
+     0.03s  1.20% 88.80%      0.03s  1.20%  regexp.(*bitState).push (inline)
+     0.03s  1.20% 90.00%      0.03s  1.20%  runtime.pthread_kill
+     0.03s  1.20% 91.20%      0.03s  1.20%  unicode/utf8.DecodeRune (inline)
+     0.02s   0.8% 92.00%      0.02s   0.8%  runtime.(*spanInlineMarkBits).init
+     0.02s   0.8% 92.80%      0.02s   0.8%  runtime.kevent
+     0.02s   0.8% 93.60%      0.02s   0.8%  runtime.mallocgcTinySC2
+     0.02s   0.8% 94.40%      0.02s   0.8%  runtime.scanObject
+     0.02s   0.8% 95.20%      0.02s   0.8%  strings.(*genericReplacer).WriteString
+     0.01s   0.4% 95.60%      1.72s 68.80%  regexp.(*Regexp).FindSubmatch
+     0.01s   0.4% 96.00%      0.23s  9.20%  regexp/syntax.(*Inst).MatchRune (inline)
+     0.01s   0.4% 96.40%      0.02s   0.8%  runtime.mallocgcSmallScanNoHeaderSC3
+         0     0% 96.40%      0.05s  2.00%  encoding/json.Unmarshal
+         0     0% 96.40%      0.08s  3.20%  encoding/json.Valid
+         0     0% 96.40%      0.08s  3.20%  encoding/json.checkValid
+         0     0% 96.40%      0.09s  3.60%  encoding/json.transformSyntacticError
+         0     0% 96.40%      0.05s  2.00%  encoding/json.transformUnmarshalError
+         0     0% 96.40%      0.03s  1.20%  encoding/json/internal/jsonwire.(*InvalidTextError).Error
+         0     0% 96.40%      0.02s   0.8%  encoding/json/internal/jsonwire.QuoteRune

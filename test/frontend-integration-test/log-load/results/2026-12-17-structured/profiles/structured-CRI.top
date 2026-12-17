@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:31:55 PST
+Duration: 3.03s, Total samples = 2.86s (94.49%)
+Showing nodes accounting for 2.73s, 95.45% of 2.86s total
+Dropped 35 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 79
+      flat  flat%   sum%        cum   cum%
+     0.70s 24.48% 24.48%      0.70s 24.48%  runtime.kevent
+     0.47s 16.43% 40.91%      0.47s 16.43%  runtime.pthread_kill
+     0.46s 16.08% 56.99%      0.46s 16.08%  internal/bytealg.IndexByteString
+     0.29s 10.14% 67.13%      0.29s 10.14%  runtime.memmove
+     0.29s 10.14% 77.27%      0.29s 10.14%  runtime.usleep
+     0.09s  3.15% 80.42%      0.51s 17.83%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.timestampRecord
+     0.07s  2.45% 82.87%      0.07s  2.45%  bytes.IndexAny
+     0.05s  1.75% 84.62%      0.19s  6.64%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeBytesLn
+     0.04s  1.40% 86.01%      0.12s  4.20%  bufio.(*Writer).Write
+     0.04s  1.40% 87.41%      0.04s  1.40%  runtime.madvise
+     0.03s  1.05% 88.46%      0.44s 15.38%  bufio.(*Scanner).Scan
+     0.03s  1.05% 89.51%      0.05s  1.75%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.03s  1.05% 90.56%      0.03s  1.05%  runtime.pthread_cond_wait
+     0.03s  1.05% 91.61%      0.03s  1.05%  runtime.tryDeferToSpanScan
+     0.02s   0.7% 92.31%      0.02s   0.7%  bufio.dropCR (inline)
+     0.02s   0.7% 93.01%      0.02s   0.7%  internal/runtime/atomic.(*UnsafePointer).Load
+     0.02s   0.7% 93.71%      0.02s   0.7%  runtime.procyieldAsm
+     0.01s  0.35% 94.06%      0.21s  7.34%  bufio.(*Reader).Read
+     0.01s  0.35% 94.41%      0.17s  5.94%  bufio.ScanLines
+     0.01s  0.35% 94.76%      0.29s 10.14%  bytes.Index
+     0.01s  0.35% 95.10%      0.04s  1.40%  runtime.scanObject
+     0.01s  0.35% 95.45%      0.02s   0.7%  runtime.scanObjectsSmall
+         0     0% 95.45%      0.20s  6.99%  bytes.(*Reader).Read
+         0     0% 95.45%      0.29s 10.14%  bytes.Contains (inline)
+         0     0% 95.45%      0.07s  2.45%  bytes.ContainsAny (inline)

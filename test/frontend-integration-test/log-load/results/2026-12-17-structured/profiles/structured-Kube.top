@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:32:01 PST
+Duration: 3.03s, Total samples = 2.84s (93.85%)
+Showing nodes accounting for 2.67s, 94.01% of 2.84s total
+Dropped 42 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 75
+      flat  flat%   sum%        cum   cum%
+     0.75s 26.41% 26.41%      0.75s 26.41%  runtime.kevent
+     0.45s 15.85% 42.25%      0.45s 15.85%  runtime.pthread_kill
+     0.36s 12.68% 54.93%      0.36s 12.68%  internal/bytealg.IndexByteString
+     0.35s 12.32% 67.25%      0.35s 12.32%  runtime.usleep
+     0.24s  8.45% 75.70%      0.24s  8.45%  runtime.memmove
+     0.08s  2.82% 78.52%      0.41s 14.44%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.timestampRecord
+     0.07s  2.46% 80.99%      0.07s  2.46%  runtime.madvise
+     0.06s  2.11% 83.10%      0.07s  2.46%  bytes.IndexAny
+     0.06s  2.11% 85.21%      0.13s  4.58%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.05s  1.76% 86.97%      0.05s  1.76%  runtime.procyieldAsm
+     0.03s  1.06% 88.03%      0.22s  7.75%  bytes.Index
+     0.03s  1.06% 89.08%      0.03s  1.06%  runtime.pthread_cond_wait
+     0.02s   0.7% 89.79%      0.42s 14.79%  bufio.(*Scanner).Scan
+     0.02s   0.7% 90.49%      0.08s  2.82%  bufio.(*Writer).Write
+     0.02s   0.7% 91.20%      0.02s   0.7%  runtime.releasem (inline)
+     0.02s   0.7% 91.90%      0.02s   0.7%  runtime.scanObject
+     0.01s  0.35% 92.25%      1.09s 38.38%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.copyRecords
+     0.01s  0.35% 92.61%      0.10s  3.52%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeBytesLn
+     0.01s  0.35% 92.96%      0.11s  3.87%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeLogLn
+     0.01s  0.35% 93.31%      0.03s  1.06%  runtime.findObject
+     0.01s  0.35% 93.66%      1.38s 48.59%  runtime.systemstack
+     0.01s  0.35% 94.01%      0.04s  1.41%  runtime.wbBufFlush1
+         0     0% 94.01%      0.19s  6.69%  bufio.(*Reader).Read
+         0     0% 94.01%      0.15s  5.28%  bufio.ScanLines
+         0     0% 94.01%      0.19s  6.69%  bytes.(*Reader).Read

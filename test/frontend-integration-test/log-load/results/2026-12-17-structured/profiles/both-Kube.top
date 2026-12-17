@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:31:58 PST
+Duration: 3.03s, Total samples = 2.62s (86.53%)
+Showing nodes accounting for 2.50s, 95.42% of 2.62s total
+Dropped 53 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 73
+      flat  flat%   sum%        cum   cum%
+     0.84s 32.06% 32.06%      1.60s 61.07%  regexp.(*Regexp).tryBacktrack
+     0.63s 24.05% 56.11%      0.63s 24.05%  runtime.madvise
+     0.31s 11.83% 67.94%      0.31s 11.83%  regexp.(*bitState).shouldVisit (inline)
+     0.12s  4.58% 72.52%      0.15s  5.73%  regexp.(*bitState).push (inline)
+     0.12s  4.58% 77.10%      0.12s  4.58%  regexp/syntax.(*Inst).MatchRunePos
+     0.10s  3.82% 80.92%      0.17s  6.49%  regexp.(*inputBytes).step
+     0.06s  2.29% 83.21%      0.06s  2.29%  runtime.pthread_cond_signal
+     0.06s  2.29% 85.50%      0.07s  2.67%  unicode/utf8.DecodeRune (inline)
+     0.04s  1.53% 87.02%      0.04s  1.53%  unicode/utf8.DecodeLastRune
+     0.03s  1.15% 88.17%      0.03s  1.15%  runtime.memmove
+     0.03s  1.15% 89.31%      0.03s  1.15%  runtime.pthread_kill
+     0.02s  0.76% 90.08%      1.70s 64.89%  regexp.(*Regexp).backtrack
+     0.02s  0.76% 90.84%      0.02s  0.76%  regexp.lazyFlag.match
+     0.02s  0.76% 91.60%      0.14s  5.34%  regexp/syntax.(*Inst).MatchRune (inline)
+     0.02s  0.76% 92.37%      0.02s  0.76%  runtime.(*spanInlineMarkBits).init
+     0.02s  0.76% 93.13%      0.02s  0.76%  runtime.memclrNoHeapPointers
+     0.02s  0.76% 93.89%      0.03s  1.15%  strings.(*genericReplacer).lookup
+     0.02s  0.76% 94.66%      0.02s  0.76%  sync.(*Pool).pin
+     0.01s  0.38% 95.04%      0.05s  1.91%  regexp.(*inputBytes).context
+     0.01s  0.38% 95.42%      0.04s  1.53%  runtime.mallocgc
+         0     0% 95.42%      0.03s  1.15%  bufio.(*Reader).Read
+         0     0% 95.42%      0.03s  1.15%  bufio.(*Scanner).Scan
+         0     0% 95.42%      0.03s  1.15%  bytes.(*Reader).Read
+         0     0% 95.42%      0.06s  2.29%  encoding/json.Unmarshal
+         0     0% 95.42%      0.07s  2.67%  encoding/json.Valid

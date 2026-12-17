@@ -1,0 +1,10 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/kubeflow/pipelines/backend/src/apiserver/archive
+cpu: Apple M2
+BenchmarkStructured/Docker-2         	     189	   3146915 ns/op	 367.05 MB/s	 2462728 B/op	   10248 allocs/op
+BenchmarkStructured/Docker-2         	     190	   3138310 ns/op	 368.06 MB/s	 2462612 B/op	   10248 allocs/op
+BenchmarkStructured/Docker-2         	     190	   3128900 ns/op	 369.16 MB/s	 2462423 B/op	   10247 allocs/op
+BenchmarkStructured/Docker-2         	     189	   3148935 ns/op	 366.81 MB/s	 2462503 B/op	   10248 allocs/op
+BenchmarkStructured/Docker-2         	     189	   3154127 ns/op	 366.21 MB/s	 2462562 B/op	   10248 allocs/op
+PASS

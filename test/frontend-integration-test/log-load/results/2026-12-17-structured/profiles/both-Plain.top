@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:32:18 PST
+Duration: 3.13s, Total samples = 3s (95.96%)
+Showing nodes accounting for 2.82s, 94.00% of 3s total
+Dropped 54 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 86
+      flat  flat%   sum%        cum   cum%
+     1.07s 35.67% 35.67%      1.07s 35.67%  runtime.kevent
+     0.36s 12.00% 47.67%      0.36s 12.00%  internal/bytealg.IndexByteString
+     0.24s  8.00% 55.67%      0.24s  8.00%  runtime.memmove
+     0.23s  7.67% 63.33%      0.23s  7.67%  runtime.pthread_kill
+     0.23s  7.67% 71.00%      0.23s  7.67%  runtime.usleep
+     0.11s  3.67% 74.67%      0.15s  5.00%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.10s  3.33% 78.00%      0.17s  5.67%  bytes.TrimLeft
+     0.06s  2.00% 80.00%      0.15s  5.00%  bufio.(*Writer).Write
+     0.06s  2.00% 82.00%      0.27s  9.00%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeBytesLn
+     0.05s  1.67% 83.67%      0.06s  2.00%  runtime.mallocgcTinySC2
+     0.04s  1.33% 85.00%      0.46s 15.33%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.plainArchiveLine
+     0.03s  1.00% 86.00%      0.03s  1.00%  bytes.(*asciiSet).contains (inline)
+     0.03s  1.00% 87.00%      1.30s 43.33%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.copyRecords
+     0.03s  1.00% 88.00%      0.03s  1.00%  runtime.memclrNoHeapPointers
+     0.03s  1.00% 89.00%      0.03s  1.00%  runtime.pthread_cond_wait
+     0.02s  0.67% 89.67%      0.24s  8.00%  bytes.Index
+     0.02s  0.67% 90.33%      0.02s  0.67%  bytes.makeASCIISet (inline)
+     0.02s  0.67% 91.00%      0.05s  1.67%  bytes.trimLeftASCII (inline)
+     0.02s  0.67% 91.67%      0.02s  0.67%  internal/runtime/atomic.(*UnsafePointer).Load (inline)
+     0.02s  0.67% 92.33%      0.02s  0.67%  runtime.madvise
+     0.02s  0.67% 93.00%      0.02s  0.67%  runtime.procyieldAsm
+     0.01s  0.33% 93.33%      0.36s 12.00%  bufio.(*Scanner).Scan
+     0.01s  0.33% 93.67%      0.16s  5.33%  bufio.ScanLines
+     0.01s  0.33% 94.00%      0.37s 12.33%  bytes.IndexByte (inline)
+         0     0% 94.00%      0.17s  5.67%  bufio.(*Reader).Read

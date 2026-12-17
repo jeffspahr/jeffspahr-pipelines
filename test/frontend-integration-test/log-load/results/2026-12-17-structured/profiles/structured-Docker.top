@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:32:14 PST
+Duration: 3.13s, Total samples = 3.01s (96.29%)
+Showing nodes accounting for 2.78s, 92.36% of 3.01s total
+Dropped 69 nodes (cum <= 0.02s)
+Showing top 25 nodes out of 101
+      flat  flat%   sum%        cum   cum%
+     0.66s 21.93% 21.93%      0.66s 21.93%  runtime.kevent
+     0.43s 14.29% 36.21%      0.44s 14.62%  encoding/json/internal/jsonwire.ConsumeStringResumable.func1 (inline)
+     0.43s 14.29% 50.50%      0.43s 14.29%  runtime.pthread_kill
+     0.25s  8.31% 58.80%      0.25s  8.31%  encoding/json/internal/jsonwire.AppendUnquote.func1 (inline)
+     0.25s  8.31% 67.11%      0.25s  8.31%  runtime.usleep
+     0.16s  5.32% 72.43%      0.16s  5.32%  runtime.procyieldAsm
+     0.14s  4.65% 77.08%      0.58s 19.27%  encoding/json/internal/jsonwire.ConsumeStringResumable
+     0.07s  2.33% 79.40%      0.38s 12.62%  encoding/json/internal/jsonwire.AppendUnquote
+     0.07s  2.33% 81.73%      0.07s  2.33%  encoding/json/internal/jsonwire.ConsumeSimpleString (inline)
+     0.04s  1.33% 83.06%      0.04s  1.33%  internal/bytealg.IndexByteString
+     0.04s  1.33% 84.39%      0.04s  1.33%  runtime.memmove
+     0.03s     1% 85.38%      0.03s     1%  runtime.pthread_cond_wait
+     0.03s     1% 86.38%      0.03s     1%  runtime.tryDeferToSpanScan
+     0.03s     1% 87.38%      0.03s     1%  sync.(*Pool).pin
+     0.02s  0.66% 88.04%      0.79s 26.25%  encoding/json/v2.makeStructArshaler.func3
+     0.02s  0.66% 88.70%      0.02s  0.66%  internal/runtime/atomic.(*UnsafePointer).Load
+     0.02s  0.66% 89.37%      0.43s 14.29%  runtime.lock2
+     0.02s  0.66% 90.03%      0.03s     1%  runtime.scanObject
+     0.01s  0.33% 90.37%      0.29s  9.63%  encoding/json/jsontext.(*decoderState).ReadValue
+     0.01s  0.33% 90.70%      1.20s 39.87%  encoding/json/v2.unmarshalDecode
+     0.01s  0.33% 91.03%      0.03s     1%  fmt.Fprintln
+     0.01s  0.33% 91.36%      0.02s  0.66%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.plainArchiveLine
+     0.01s  0.33% 91.69%      0.03s     1%  runtime.(*mcache).nextFree
+     0.01s  0.33% 92.03%      0.05s  1.66%  runtime.mallocgcSmallNoscan
+     0.01s  0.33% 92.36%      0.07s  2.33%  runtime.markroot

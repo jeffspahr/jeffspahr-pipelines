@@ -1,0 +1,20 @@
+fuzz: elapsed: 0s, gathering baseline coverage: 0/7 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 7/7 completed, now fuzzing with 3 workers
+fuzz: elapsed: 3s, execs: 12211 (4070/sec), new interesting: 42 (total: 49)
+fuzz: elapsed: 6s, execs: 26919 (4901/sec), new interesting: 71 (total: 78)
+fuzz: elapsed: 9s, execs: 45734 (6273/sec), new interesting: 88 (total: 95)
+fuzz: elapsed: 12s, execs: 62203 (5488/sec), new interesting: 103 (total: 110)
+fuzz: elapsed: 15s, execs: 80821 (6205/sec), new interesting: 123 (total: 130)
+fuzz: elapsed: 18s, execs: 94840 (4675/sec), new interesting: 126 (total: 133)
+fuzz: elapsed: 21s, execs: 107196 (4118/sec), new interesting: 130 (total: 137)
+fuzz: elapsed: 24s, execs: 135343 (9382/sec), new interesting: 136 (total: 143)
+fuzz: elapsed: 27s, execs: 160990 (8552/sec), new interesting: 142 (total: 149)
+fuzz: elapsed: 30s, execs: 168203 (2404/sec), new interesting: 143 (total: 150)
+fuzz: elapsed: 33s, execs: 194721 (8840/sec), new interesting: 145 (total: 152)
+fuzz: elapsed: 36s, execs: 203349 (2876/sec), new interesting: 146 (total: 153)
+fuzz: elapsed: 39s, execs: 211669 (2773/sec), new interesting: 147 (total: 154)
+fuzz: elapsed: 42s, execs: 214099 (810/sec), new interesting: 147 (total: 154)
+fuzz: elapsed: 45s, execs: 214099 (0/sec), new interesting: 147 (total: 154)
+fuzz: elapsed: 46s, execs: 214099 (0/sec), new interesting: 147 (total: 154)
+PASS
+ok  	github.com/kubeflow/pipelines/backend/src/apiserver/archive	46.887s

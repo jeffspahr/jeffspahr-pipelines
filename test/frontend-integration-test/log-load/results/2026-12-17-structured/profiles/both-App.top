@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:32:04 PST
+Duration: 3.13s, Total samples = 2.73s (87.29%)
+Showing nodes accounting for 2.54s, 93.04% of 2.73s total
+Dropped 50 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 89
+      flat  flat%   sum%        cum   cum%
+     1.72s 63.00% 63.00%      1.73s 63.37%  encoding/json/internal/jsonwire.ConsumeSimpleString (inline)
+     0.21s  7.69% 70.70%      0.21s  7.69%  runtime.madvise
+     0.08s  2.93% 73.63%      0.08s  2.93%  runtime.memclrNoHeapPointers
+     0.07s  2.56% 76.19%      0.07s  2.56%  runtime.pthread_cond_signal
+     0.06s  2.20% 78.39%      0.06s  2.20%  encoding/json/internal/jsonwire.ConsumeWhitespace (inline)
+     0.06s  2.20% 80.59%      0.06s  2.20%  runtime.pthread_kill
+     0.05s  1.83% 82.42%      0.05s  1.83%  internal/bytealg.IndexByteString
+     0.04s  1.47% 83.88%      0.04s  1.47%  runtime.memmove
+     0.03s  1.10% 84.98%      0.04s  1.47%  encoding/json/jsontext.(*decoderState).consumeWhitespace
+     0.03s  1.10% 86.08%      0.03s  1.10%  runtime.kevent
+     0.02s  0.73% 86.81%      0.04s  1.47%  encoding/json/jsontext.(*decoderState).PeekKind
+     0.02s  0.73% 87.55%      1.80s 65.93%  encoding/json/jsontext.(*decoderState).consumeValue
+     0.02s  0.73% 88.28%      0.03s  1.10%  encoding/json/jsontext.(*decoderState).reset
+     0.02s  0.73% 89.01%      0.02s  0.73%  reflect.Value.Elem
+     0.02s  0.73% 89.74%      0.02s  0.73%  sync.(*Pool).Get
+     0.01s  0.37% 90.11%      0.02s  0.73%  bytes.Index
+     0.01s  0.37% 90.48%      0.72s 26.37%  encoding/json/jsontext.(*decoderState).CheckNextValue
+     0.01s  0.37% 90.84%      1.16s 42.49%  encoding/json/jsontext.(*decoderState).ReadValue
+     0.01s  0.37% 91.21%      0.65s 23.81%  encoding/json/v2.makeStructArshaler.func3
+     0.01s  0.37% 91.58%      0.03s  1.10%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeLogLn
+     0.01s  0.37% 91.94%      0.02s  0.73%  internal/sync.(*HashTrieMap[go.shape.interface {},go.shape.interface {}]).Load
+     0.01s  0.37% 92.31%      0.02s  0.73%  runtime.gcBgMarkWorker.func2
+     0.01s  0.37% 92.67%      0.07s  2.56%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.01s  0.37% 93.04%      0.02s  0.73%  runtime.mapaccess1_faststr
+         0     0% 93.04%      0.02s  0.73%  bufio.(*Reader).Read

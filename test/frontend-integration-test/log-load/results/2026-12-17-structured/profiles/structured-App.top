@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:32:08 PST
+Duration: 3.13s, Total samples = 2.75s (87.82%)
+Showing nodes accounting for 2.53s, 92.00% of 2.75s total
+Dropped 25 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 95
+      flat  flat%   sum%        cum   cum%
+     1.47s 53.45% 53.45%      1.47s 53.45%  encoding/json/internal/jsonwire.ConsumeSimpleString (inline)
+     0.19s  6.91% 60.36%      0.19s  6.91%  runtime.madvise
+     0.11s  4.00% 64.36%      0.11s  4.00%  internal/bytealg.IndexByteString
+     0.08s  2.91% 67.27%      0.08s  2.91%  runtime.memmove
+     0.08s  2.91% 70.18%      0.08s  2.91%  runtime.pthread_cond_signal
+     0.07s  2.55% 72.73%      0.07s  2.55%  runtime.memclrNoHeapPointers
+     0.06s  2.18% 74.91%      0.06s  2.18%  runtime.kevent
+     0.05s  1.82% 76.73%      0.05s  1.82%  encoding/json/internal/jsonwire.ConsumeWhitespace (inline)
+     0.05s  1.82% 78.55%      1.55s 56.36%  encoding/json/jsontext.(*decoderState).consumeValue
+     0.05s  1.82% 80.36%      0.05s  1.82%  internal/runtime/maps.(*Map).getWithoutKeySmallFastStr
+     0.03s  1.09% 81.45%      0.67s 24.36%  encoding/json/jsontext.(*decoderState).ReadValue
+     0.03s  1.09% 82.55%      0.04s  1.45%  encoding/json/jsontext.(*decoderState).reset
+     0.02s  0.73% 83.27%      0.02s  0.73%  encoding/json/internal/jsonwire.UnquoteMayCopy
+     0.02s  0.73% 84.00%      0.05s  1.82%  encoding/json/jsontext.(*decoderState).PeekKind
+     0.02s  0.73% 84.73%      0.04s  1.45%  encoding/json/jsontext.(*decoderState).ReadToken
+     0.02s  0.73% 85.45%      0.02s  0.73%  encoding/json/jsontext.(*decoderState).fetch
+     0.02s  0.73% 86.18%      0.02s  0.73%  encoding/json/jsontext.(*stateMachine).pushObject (inline)
+     0.02s  0.73% 86.91%      0.02s  0.73%  encoding/json/jsontext.Kind.normalize (inline)
+     0.02s  0.73% 87.64%      0.08s  2.91%  encoding/json/jsontext.getBufferedDecoder
+     0.02s  0.73% 88.36%      0.02s  0.73%  encoding/json/jsontext.putBufferedDecoder
+     0.02s  0.73% 89.09%      0.04s  1.45%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeBytesLn
+     0.02s  0.73% 89.82%      0.03s  1.09%  internal/sync.(*HashTrieMap[go.shape.interface {},go.shape.interface {}]).Load
+     0.02s  0.73% 90.55%      0.02s  0.73%  runtime.pthread_kill
+     0.02s  0.73% 91.27%      0.02s  0.73%  runtime.usleep
+     0.02s  0.73% 92.00%      0.02s  0.73%  sync.(*Once).Do

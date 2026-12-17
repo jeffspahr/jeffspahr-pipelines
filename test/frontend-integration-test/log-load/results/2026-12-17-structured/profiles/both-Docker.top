@@ -1,0 +1,33 @@
+File: archive.test
+Type: cpu
+Time: 2026-12-17 07:32:11 PST
+Duration: 3.12s, Total samples = 3s (96.07%)
+Showing nodes accounting for 2.69s, 89.67% of 3s total
+Dropped 77 nodes (cum <= 0.01s)
+Showing top 25 nodes out of 114
+      flat  flat%   sum%        cum   cum%
+     0.75s 25.00% 25.00%      0.75s 25.00%  runtime.kevent
+     0.44s 14.67% 39.67%      0.44s 14.67%  encoding/json/internal/jsonwire.ConsumeStringResumable.func1 (inline)
+     0.38s 12.67% 52.33%      0.38s 12.67%  runtime.pthread_kill
+     0.29s  9.67% 62.00%      0.29s  9.67%  runtime.usleep
+     0.12s  4.00% 66.00%      0.12s  4.00%  encoding/json/internal/jsonwire.AppendUnquote.func1 (inline)
+     0.12s  4.00% 70.00%      0.56s 18.67%  encoding/json/internal/jsonwire.ConsumeStringResumable
+     0.12s  4.00% 74.00%      0.12s  4.00%  runtime.procyieldAsm
+     0.10s  3.33% 77.33%      0.27s  9.00%  encoding/json/internal/jsonwire.AppendUnquote
+     0.06s  2.00% 79.33%      0.06s  2.00%  runtime.memmove
+     0.04s  1.33% 80.67%      0.04s  1.33%  runtime.madvise
+     0.03s  1.00% 81.67%      0.03s  1.00%  internal/bytealg.IndexByteString
+     0.02s  0.67% 82.33%      0.02s  0.67%  encoding/json/jsontext.(*decoderState).consumeWhitespace
+     0.02s  0.67% 83.00%      0.02s  0.67%  encoding/json/jsontext.Kind.normalize (inline)
+     0.02s  0.67% 83.67%      0.02s  0.67%  internal/runtime/atomic.(*UnsafePointer).Load (inline)
+     0.02s  0.67% 84.33%      0.02s  0.67%  runtime.heapArenaOf (inline)
+     0.02s  0.67% 85.00%      0.45s 15.00%  runtime.lock2
+     0.02s  0.67% 85.67%      0.02s  0.67%  runtime.semacreate
+     0.02s  0.67% 86.33%      0.04s  1.33%  runtime.tryDeferToSpanScan
+     0.02s  0.67% 87.00%      0.02s  0.67%  sync.(*Pool).pin
+     0.02s  0.67% 87.67%      0.02s  0.67%  time.Date
+     0.02s  0.67% 88.33%      0.02s  0.67%  time.parseRFC3339[go.shape.[]uint8].func1 (inline)
+     0.01s  0.33% 88.67%      0.03s  1.00%  encoding/json/jsontext.(*decoderState).ReadToken
+     0.01s  0.33% 89.00%      0.02s  0.67%  encoding/json/jsontext.(*decoderState).reset
+     0.01s  0.33% 89.33%      0.75s 25.00%  encoding/json/v2.makeStructArshaler.func3
+     0.01s  0.33% 89.67%      0.02s  0.67%  runtime.(*mcache).refill
