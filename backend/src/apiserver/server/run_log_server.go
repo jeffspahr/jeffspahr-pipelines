@@ -83,7 +83,7 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 	}
 	started := time.Now()
 	defer s.admission.release(kind)
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
+	ctx, cancel := context.WithTimeout(logRequestContext(r), 30*time.Minute)
 	defer cancel()
 	// Arm interruption only when a stream starts writing. Expiring a socket
 	// during an upstream lookup would also prevent a pre-stream 504.
@@ -91,13 +91,14 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() == nil {
 			return false
 		}
-		if ctx.Err() == context.DeadlineExceeded {
+		if errors.Is(context.Cause(ctx), resource.ErrLogLeaseExpired) {
+			writeRunLogError(w, http.StatusForbidden, resource.ErrLogLeaseExpired, "log access could not be renewed")
+		} else if ctx.Err() == context.DeadlineExceeded {
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(5 * time.Second))
 			s.writeErrorToResponse(w, http.StatusGatewayTimeout, errors.New("log read timed out"))
 		}
 		return true
 	}
-	r = r.WithContext(ctx)
 	defer func() {
 		logDuration.WithLabelValues(kind).Observe(time.Since(started).Seconds())
 		if ctx.Err() != nil {
@@ -105,7 +106,7 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	var releaseCaller func()
-	namespace, authErr := s.authorize(r, runId, func(user string) bool {
+	access, authErr := s.resourceManager.AuthorizeRunLog(ctx, runId, func(user string) bool {
 		var ok bool
 		releaseCaller, ok = s.admission.callers.acquire(user, kind, maxActiveLogs/4)
 		return ok
@@ -126,8 +127,8 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if namespace != "" {
-		release, ok := s.admission.namespaces.acquire(namespace, kind, maxActiveLogs/2)
+	if access.Namespace != "" {
+		release, ok := s.admission.namespaces.acquire(access.Namespace, kind, maxActiveLogs/2)
 		if !ok {
 			reject()
 			return
@@ -156,6 +157,19 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if access.Namespace != "" {
+		var stop func()
+		var err error
+		ctx, stop, err = s.resourceManager.StartLogLease(ctx, access, runId, nodeId, started)
+		if err != nil {
+			if !expired() {
+				s.writeLogAccessError(w, err, "log access denied for this run")
+			}
+			return
+		}
+		defer stop()
+	}
+
 	// Set the success headers without committing a status code: the first
 	// streamed log write sends 200 implicitly, while a validation failure
 	// inside ReadLog can still produce a non-2xx JSON response.
@@ -167,7 +181,7 @@ func (s *RunLogServer) ReadRunLog(w http.ResponseWriter, r *http.Request) {
 			dst.stop()
 		}
 	}()
-	err := s.resourceManager.ReadLog(r.Context(), runId, nodeId, follow, dst)
+	err := s.resourceManager.ReadLog(ctx, runId, nodeId, follow, dst)
 	if dst.stop != nil {
 		if ctx.Err() != nil {
 			panic(http.ErrAbortHandler)
@@ -226,10 +240,10 @@ type runLogResponseWriter struct {
 }
 
 func (w *runLogResponseWriter) Write(data []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
 	if w.stop == nil {
-		if err := w.ctx.Err(); err != nil {
-			return 0, err
-		}
 		w.stop = interruptLogWrites(w.ctx, w.ResponseWriter)
 	}
 	n, err := w.ResponseWriter.Write(data)
@@ -254,13 +268,12 @@ func (w *runLogResponseWriter) Write(data []byte) (int, error) {
 // canUploadVersionedPipeline does.
 // The dedicated readLog verb keeps log access behind a SubjectAccessReview even
 // in shared read mode, which auto-approves the shared get/list verbs.
-func (s *RunLogServer) authorize(r *http.Request, runID string, admit func(string) bool) (string, error) {
+func logRequestContext(r *http.Request) context.Context {
 	md := metadata.MD{}
 	for key, values := range r.Header {
 		md.Set(key, values...)
 	}
-	ctx := metadata.NewIncomingContext(r.Context(), md)
-	return s.resourceManager.AuthorizeRunLog(ctx, runID, admit)
+	return metadata.NewIncomingContext(r.Context(), md)
 }
 
 // Missing scope and authorization denials return 403. A missing run never

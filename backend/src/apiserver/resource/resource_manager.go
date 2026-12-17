@@ -1118,28 +1118,28 @@ func (r *ResourceManager) GetRun(runId string) (*model.Run, error) {
 }
 
 // AuthorizeRunLog charges the authenticated caller before any SQL lookup or
-// access review. Return the persisted namespace only after authorization.
-func (r *ResourceManager) AuthorizeRunLog(ctx context.Context, runID string, admit func(string) bool) (string, error) {
+// access review. Bind the stream to the reviewed user and persisted scope.
+func (r *ResourceManager) AuthorizeRunLog(ctx context.Context, runID string, admit func(string) bool) (LogAccess, error) {
 	if !common.IsMultiUserMode() {
-		return "", nil
+		return LogAccess{}, nil
 	}
 	ctx = kfpauth.WithRequestedRunID(ctx, runID)
 	user, err := r.authenticate(ctx)
 	if err != nil {
-		return "", err
+		return LogAccess{}, err
 	}
 	if err := kfpauth.EnforceAuthenticatedRunScope(ctx, runID); err != nil {
-		return "", err
+		return LogAccess{}, err
 	}
 	if !admit(user) {
-		return "", ErrLogCapacity
+		return LogAccess{}, ErrLogCapacity
 	}
 	namespace, workflow, err := r.GetRunLogScope(ctx, runID)
 	if err != nil {
-		return "", err
+		return LogAccess{}, err
 	}
 	if r.IsEmptyNamespace(namespace) || workflow == "" {
-		return "", util.NewInvalidInputError("A run must have a namespace and workflow name in multi-user mode")
+		return LogAccess{}, util.NewInvalidInputError("A run must have a namespace and workflow name in multi-user mode")
 	}
 	err = r.reviewAccess(ctx, user, &authorizationv1.ResourceAttributes{
 		Group:     common.RbacPipelinesGroup,
@@ -1150,9 +1150,9 @@ func (r *ResourceManager) AuthorizeRunLog(ctx context.Context, runID string, adm
 		Name:      workflow,
 	})
 	if err != nil {
-		return "", err
+		return LogAccess{}, err
 	}
-	return namespace, nil
+	return LogAccess{Namespace: namespace, workflow: workflow, user: user}, nil
 }
 
 // GetRunWithHydration fetches a run with optional task hydration.
@@ -1773,6 +1773,17 @@ func (r *ResourceManager) ReadLog(ctx context.Context, runId string, nodeId stri
 	if err != nil {
 		return util.NewBadRequestError(err, "Failed to read logs for run %v due to run fetching error", runId)
 	}
+	if lease := streamLease(ctx); lease != nil {
+		namespace, err := r.logNamespace(ctx, run)
+		if err != nil {
+			return err
+		}
+		if namespace != lease.access.Namespace || run.K8SName != lease.access.workflow {
+			return util.NewPermissionDeniedError(ErrLogLeaseExpired, "Run log scope changed")
+		}
+		// Use this same resolution for legacy runs throughout source selection.
+		run.Namespace = namespace
+	}
 	if run.ImportedFrom != "" {
 		// The source execution is historical: even a matching local Pod must
 		// never be read. Only the configured, authorized archive partition applies.
@@ -1848,6 +1859,13 @@ func (r *ResourceManager) readRunLogFromPod(ctx context.Context, runID string, n
 		return util.NewPermissionDeniedError(errors.New("pod does not belong to run"), "Pod log access denied")
 	}
 
+	if lease := streamLease(ctx); lease != nil {
+		if pod.UID == "" {
+			return util.NewPermissionDeniedError(ErrLogLeaseExpired, "Missing log Pod identity")
+		}
+		lease.source.Store(&logSource{podUID: pod.UID})
+	}
+
 	logOptions := corev1.PodLogOptions{
 		Container:  "main",
 		Timestamps: false,
@@ -1897,6 +1915,10 @@ func (r *ResourceManager) readRunLogFromArchive(ctx context.Context, workflowMan
 		if err != nil {
 			return util.NewInternalServerError(err, "Failed to read logs from archive %v", nodeID)
 		}
+	}
+
+	if lease := streamLease(ctx); lease != nil {
+		lease.source.Store(&logSource{archiveKey: logPath, imported: identity.ArchiveOnly})
 	}
 
 	logReader, err := r.objectStore.GetFileReader(ctx, logPath)
