@@ -3,6 +3,13 @@ kind: ClusterRole
 metadata:
   name: ml-pipeline
 rules:
+# Pin the namespace UID while streaming authorized run logs.
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - get
 - apiGroups:
   - ""
   resources:

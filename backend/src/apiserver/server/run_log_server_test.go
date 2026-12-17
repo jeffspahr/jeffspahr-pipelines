@@ -15,17 +15,22 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/fake"
 	typedcorev1 "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/rest"
 
@@ -210,7 +215,7 @@ func TestReadRunLog_AuthorizedOverPlainHTTP(t *testing.T) {
 	req := httptest.NewRequest("GET", "/apis/v2/runs/"+run.UUID+"/nodes/node-1/log", nil)
 	req.Header.Set(common.GoogleIAPUserIdentityHeader, common.GoogleIAPUserIdentityPrefix+"user@google.com")
 
-	_, authErr := server.authorize(req, run.UUID, func(string) bool { return true })
+	_, authErr := server.resourceManager.AuthorizeRunLog(logRequestContext(req), run.UUID, func(string) bool { return true })
 	assert.NoError(t, authErr)
 }
 
@@ -295,6 +300,7 @@ func TestReadRunLog_ImportedArchiveStatus(t *testing.T) {
 	t.Cleanup(func() { viper.Set(common.MultiUserMode, previous) })
 	clients, _, run := initWithOneTimeRun(t)
 	defer clients.Close()
+	clients.KubernetesCoreClientFake = &logTestKubernetesCore{Interface: fake.NewClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tenant-a", UID: "tenant-uid"}})}
 	const key = "private-artifacts/tenant-a/workflow-a/2026/11/12/pod-a/main.log"
 	const derived = `{"metadata":{"creationTimestamp":"2026-11-12T01:02:03Z"}}`
 	recorded := func(key string) string {
@@ -516,7 +522,7 @@ func TestRunLogScopeLookup(t *testing.T) {
 	// A legacy run inherits its experiment namespace without loading tasks.
 	exec("UPDATE experiments SET Namespace = 'tenant-a' WHERE UUID = ?", run.ExperimentId)
 	exec("UPDATE run_details SET Namespace = '', Name = 'allowed-workflow' WHERE UUID = ?", run.UUID)
-	_, authErr := server.authorize(req, run.UUID, func(string) bool { return true })
+	_, authErr := server.resourceManager.AuthorizeRunLog(logRequestContext(req), run.UUID, func(string) bool { return true })
 	assert.NoError(t, authErr)
 	exec("UPDATE experiments SET Namespace = '' WHERE UUID = ?", run.ExperimentId)
 	check(http.StatusForbidden)
@@ -524,7 +530,7 @@ func TestRunLogScopeLookup(t *testing.T) {
 	exec(`INSERT INTO resource_references
 		(ResourceUUID, ResourceType, ReferenceUUID, ReferenceName, ReferenceType, Relationship, Payload)
 		VALUES (?, 'Run', 'tenant-a', '', 'Namespace', 'Owner', '{"ReferenceType":"Namespace","ReferenceUUID":"tenant-a"}')`, run.UUID)
-	_, authErr = server.authorize(req, run.UUID, func(string) bool { return true })
+	_, authErr = server.resourceManager.AuthorizeRunLog(logRequestContext(req), run.UUID, func(string) bool { return true })
 	assert.NoError(t, authErr)
 	exec("UPDATE run_details SET Name = '' WHERE UUID = ?", run.UUID)
 	check(http.StatusForbidden)
@@ -601,4 +607,62 @@ func TestRunLogDatabaseDiagnostics(t *testing.T) {
 			require.Equal(t, tc.count, count, "%s", output)
 		})
 	}
+}
+
+type revokingLogReview struct{ calls atomic.Int32 }
+
+func (s *revokingLogReview) Create(_ context.Context, _ *authzv1.SubjectAccessReview, _ metav1.CreateOptions) (*authzv1.SubjectAccessReview, error) {
+	return &authzv1.SubjectAccessReview{Status: authzv1.SubjectAccessReviewStatus{Allowed: s.calls.Add(1) == 1}}, nil
+}
+
+func TestReadRunLogRevokesIdleFollow(t *testing.T) {
+	previous := viper.Get(common.MultiUserMode)
+	viper.Set(common.MultiUserMode, true)
+	t.Cleanup(func() { viper.Set(common.MultiUserMode, previous) })
+	clients, _, run := initWithOneTimeRun(t)
+	defer clients.Close()
+	review := &revokingLogReview{}
+	clients.SubjectAccessReviewClientFake = review
+	stopped := make(chan struct{})
+	kube := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/log"):
+			_, _ = io.WriteString(w, "authorized\n")
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			close(stopped)
+		case strings.HasSuffix(r.URL.Path, "/pods/node-1"):
+			_ = json.NewEncoder(w).Encode(&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "node-1", UID: "pod-uid", Labels: map[string]string{util.LabelKeyWorkflowRunId: run.UUID}}})
+		default:
+			_ = json.NewEncoder(w).Encode(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: run.Namespace, UID: "ns-uid"}})
+		}
+	}))
+	defer kube.Close()
+	kc, err := kubernetes.NewForConfig(&rest.Config{Host: kube.URL})
+	require.NoError(t, err)
+	clients.KubernetesCoreClientFake = &logTestKubernetesCore{Interface: kc}
+	server := NewRunLogServer(resource.NewResourceManager(clients, &resource.ResourceManagerOptions{}))
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		server.ReadRunLog(w, mux.SetURLVars(r, map[string]string{RunKey: run.UUID, NodeKey: "node-1"}))
+	}))
+	defer api.Close()
+	req, err := http.NewRequest(http.MethodGet, api.URL+"/log?follow=true", nil)
+	require.NoError(t, err)
+	req.Header.Set(common.GoogleIAPUserIdentityHeader, common.GoogleIAPUserIdentityPrefix+"user@google.com")
+	res, err := (&http.Client{Timeout: 17 * time.Second}).Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, 200, res.StatusCode)
+	line, err := bufio.NewReader(res.Body).ReadString('\n')
+	require.NoError(t, err)
+	require.Equal(t, "authorized\n", line)
+	select {
+	case <-stopped:
+	case <-time.After(16 * time.Second):
+		t.Fatalf("idle log stream still open after lease expiry, reviews = %d", review.calls.Load())
+	}
+	_, err = io.ReadAll(res.Body)
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	require.Equal(t, int32(2), review.calls.Load())
 }
