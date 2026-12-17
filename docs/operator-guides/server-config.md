@@ -699,11 +699,11 @@ set any of these environment variables on the API server and restart its replica
 
 | Log client | Requests per second | Burst |
 | --- | --- | --- |
-| Pod metadata and logs | `KFP_LOG_POD_CLIENT_QPS` | `KFP_LOG_POD_CLIENT_BURST` |
+| Namespace identity, Pod metadata and logs | `KFP_LOG_POD_CLIENT_QPS` | `KFP_LOG_POD_CLIENT_BURST` |
 | SubjectAccessReview (multi-user only) | `KFP_LOG_SAR_CLIENT_QPS` | `KFP_LOG_SAR_CLIENT_BURST` |
 
 Each omitted field inherits its corresponding global setting. For example,
-`KFP_LOG_POD_CLIENT_QPS=30` changes only the sustained Pod rate for logs.
+`KFP_LOG_POD_CLIENT_QPS=30` changes the log reader's core Kubernetes client rate.
 TokenReview and ordinary API clients retain the global settings. An explicit
 QPS must be a positive finite number and burst must be a positive integer.
 Invalid settings for active clients prevent startup. Remove the overrides and
@@ -720,6 +720,27 @@ request kind (`finite`, `follow`, `context`). For log bytes, also track
 `kfp_run_log_first_byte_seconds` and `kfp_run_log_bytes_total`. Compare these
 with database utilization and latency for unrelated calls before increasing
 replica counts.
+
+### Multi-user log access renewal
+
+Before updating the API server, apply the multi-user `ml-pipeline` ClusterRole.
+Custom roles must allow the API service account to `get` core `namespaces` so
+the server can check the namespace UID. No namespace list or watch is needed.
+If the lookup fails, the API cannot start the log read. Standalone installations
+and the UI service account need no new permission.
+
+The API renews access ten seconds into each 15-second lease, including while a
+follow is idle or a client is slow. A denial, changed source or failed renewal
+interrupts the response. Treat a broken stream as incomplete. Do not try an
+alternate source. The 30-minute request deadline still applies. Renewal covers
+API log bytes, including finite archive reads. It cannot stop a transfer served
+directly by the Node reader.
+
+Budget one namespace lookup at open. Each renewal repeats authentication, the
+named run access review, namespace lookup and run lookups. Live reads also
+check the Pod UID and run label. Archive reads revalidate the key against the
+configured layout without reopening the object. Renewals share the log client
+and lookup limits and retain the original admission slots.
 
 ## Archived log ownership
 
