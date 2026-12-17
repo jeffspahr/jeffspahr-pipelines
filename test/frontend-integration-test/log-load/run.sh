@@ -58,6 +58,9 @@ kubectl create serviceaccount logs-api
 kubectl create clusterrole logs-review --verb=create --resource=subjectaccessreviews.authorization.k8s.io
 kubectl create clusterrolebinding logs-review --clusterrole=logs-review --serviceaccount=default:logs-api
 
+kubectl create clusterrole log-namespaces --verb=get --resource=namespaces
+kubectl create clusterrolebinding log-namespaces --clusterrole=log-namespaces --serviceaccount=default:logs-api
+
 for tenant in a b; do
   ns="logs-$tenant"
   kubectl create namespace "$ns"
