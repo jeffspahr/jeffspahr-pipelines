@@ -1,0 +1,21 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/kubeflow/pipelines/backend/src/apiserver/archive
+cpu: Apple M2
+BenchmarkArchiveRecord/plain-8         	       7	  45046869 ns/op	 1781589 B/op	   45065 allocs/op
+BenchmarkArchiveRecord/plain-8         	       7	  43744369 ns/op	 1781372 B/op	   45063 allocs/op
+BenchmarkArchiveRecord/plain-8         	       7	  43808363 ns/op	 1787829 B/op	   45064 allocs/op
+BenchmarkArchiveRecord/CRI-8           	      10	  30648900 ns/op	 1721131 B/op	   45063 allocs/op
+BenchmarkArchiveRecord/CRI-8           	      10	  30932375 ns/op	 1721057 B/op	   45063 allocs/op
+BenchmarkArchiveRecord/CRI-8           	      10	  31160883 ns/op	 1721653 B/op	   45064 allocs/op
+BenchmarkArchiveRecord/Kubernetes-8    	       8	  41860542 ns/op	 1683887 B/op	   45063 allocs/op
+BenchmarkArchiveRecord/Kubernetes-8    	       8	  41578162 ns/op	 1691165 B/op	   45064 allocs/op
+BenchmarkArchiveRecord/Kubernetes-8    	       8	  41967500 ns/op	 1698533 B/op	   45064 allocs/op
+BenchmarkArchiveRecord/application-8   	     177	   2014506 ns/op	  137398 B/op	    4100 allocs/op
+BenchmarkArchiveRecord/application-8   	     178	   2036554 ns/op	  137379 B/op	    4100 allocs/op
+BenchmarkArchiveRecord/application-8   	     176	   2032916 ns/op	  137379 B/op	    4100 allocs/op
+BenchmarkArchiveRecord/Docker-8        	     218	   1657498 ns/op	 1250723 B/op	    8198 allocs/op
+BenchmarkArchiveRecord/Docker-8        	     216	   1657449 ns/op	 1250849 B/op	    8198 allocs/op
+BenchmarkArchiveRecord/Docker-8        	     218	   1653218 ns/op	 1250757 B/op	    8198 allocs/op
+PASS
+ok  	github.com/kubeflow/pipelines/backend/src/apiserver/archive	5.593s
