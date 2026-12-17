@@ -39,7 +39,6 @@ async function isolatedUI(api, tmp, mode, run) {
     { stdio: ['pipe', 'pipe', 'inherit'] },
   );
   const exit = once(child, 'exit');
-  let exitCode;
   const ui = bridge({ path: dir + '/ui.sock' });
   try {
     const [ready] = await Promise.race([
@@ -54,9 +53,8 @@ async function isolatedUI(api, tmp, mode, run) {
     ui.close();
     child.stdin.end();
     backend.close();
-    [exitCode] = await exit;
+    assert.equal((await exit)[0], 0, 'Isolated UI failed or contacted infrastructure');
   }
-  assert.equal(exitCode, 0, 'Isolated UI failed or contacted infrastructure');
 }
 
 async function read(url, tenant, status = 200) {
@@ -136,15 +134,6 @@ async function direct(mode, port, tmp, storage) {
   }
 }
 
-export async function refillFollows(api, limit, signal) {
-  for (const tenant of ['a', 'b']) {
-    const count = tenant === 'a' ? limit : Math.min(limit, 16 - limit);
-    for (let i = 0; i < count; i++) {
-      await openFollow(api, tenant, 'live-pod', signal);
-    }
-  }
-}
-
 async function probe(mode, port, tmp, storage) {
   const api = 'http://127.0.0.1:' + port;
   const limit = mode === 'multi' ? Number(process.env.LOG_FOLLOW_LIMIT ?? 16) : 16;
@@ -179,10 +168,11 @@ async function probe(mode, port, tmp, storage) {
     const start = performance.now();
     const recovery = new AbortController();
     try {
-      // Refill both tenants to catch leaks in either caller's allowance.
+      // Refill every slot, so even one retained follow fails the recovery check.
       await sleep(1000);
-      const refill = AbortSignal.any([deadline, recovery.signal]);
-      await refillFollows(api, limit, refill);
+      for (let i = 0; i < limit; i++) {
+        await openFollow(api, 'a', 'live-pod', AbortSignal.any([deadline, recovery.signal]));
+      }
       await verifyFinite(api, ui, 'b');
     } finally {
       recovery.abort();
