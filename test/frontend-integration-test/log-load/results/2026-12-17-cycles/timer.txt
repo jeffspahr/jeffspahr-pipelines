@@ -1,0 +1,11 @@
+=== RUN   TestReviewTiming
+    cycle_test.go:50: elapsed 208.736792ms, limiter 200.893041ms, transport 6.947041ms
+--- PASS: TestReviewTiming (0.21s)
+=== RUN   TestReviewTiming
+    cycle_test.go:50: elapsed 207.42725ms, limiter 201.018459ms, transport 6.322542ms
+--- PASS: TestReviewTiming (0.21s)
+=== RUN   TestReviewTiming
+    cycle_test.go:50: elapsed 207.466791ms, limiter 201.044875ms, transport 6.312709ms
+--- PASS: TestReviewTiming (0.21s)
+PASS
+ok  	github.com/kubeflow/pipelines/backend/src/apiserver/client	1.292s
