@@ -37,7 +37,14 @@ async function measure(reader,size,kind,round,index) {
       }
       if(kind==='slow') await sleep(Math.max(1,row.bytes/4096-(performance.now()-start-row.first)));
     }
-  } catch(e) { row.error=e.cause?.code||e.name; }
+  } catch(e) {
+    // Async iterator cleanup can throw after our own abort.
+    if (kind==='cancel' && row.abort && controller.signal.aborted && e.name==='AbortError') {
+      row.clientAbort=true;
+    } else {
+      row.error=e.cause?.code||e.name;
+    }
+  }
   row.ms=performance.now()-start;
   row.digest=hash.digest('hex');
   row.ok=row.status===200 && !row.error && (kind==='cancel'?!!row.abort && row.bytes<bytes:
