@@ -1,7 +1,7 @@
 name: Log reader qualification
 on:
   push:
-    branches: [codex/archive-profile-dec17]
+    branches: [codex/archive-stress-dec17]
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,7 @@ jobs:
       matrix:
         mode: ['multi','standalone']
         replica: ['0','1']
-        order: ['0','1']
+        order: ['0']
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
@@ -66,16 +66,6 @@ jobs:
           docker run --rm --entrypoint /bin/apiserver "$LOG_API_IMAGE" -help >/tmp/flags.txt 2>&1 || { head -10 /tmp/flags.txt; grep -q config /tmp/flags.txt; }
           nproc
           free -h
-      - name: Isolate parser and HTTP costs
-        run: |
-          set -euo pipefail
-          for spec in archive:Parse:baseline archive:Parse:fast server:HTTP:baseline server:HTTP:buffered; do
-            IFS=: read -r pkg bench variant <<< "$spec"
-            stem="evidence/$bench-$variant"
-            go test -mod=readonly ./backend/src/apiserver/"$pkg" -run '^$' -bench "^BenchmarkArchive$bench\$/^$variant\$" -benchmem -benchtime=1s -count=3 -cpuprofile=/tmp/cpu.prof -o /tmp/profile.test | tee "$stem.txt"
-            grep -q "^BenchmarkArchive$bench/$variant" "$stem.txt"
-            go tool pprof -top -nodecount=25 /tmp/profile.test /tmp/cpu.prof > "$stem.top"
-          done
       - name: Dedicated K3s node with direct Pod routes
         run: |
           set -euo pipefail
@@ -90,7 +80,7 @@ jobs:
             tail -65 /tmp/logs | grep -Eiv 'token|password|secret|credential|certificate|@tcp|kubeconfig' | cut -c1-200
             exit 1
           }
-          test "$(wc -l < evidence/results.jsonl)" = 504
+          test "$(wc -l < evidence/results.jsonl)" = 120
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

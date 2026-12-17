@@ -146,14 +146,12 @@ archive_port=$(kubectl get pod archive -o jsonpath='{.status.podIP}')
 bucket="http://$archive_port:8333/mlpipeline"
 ip route get "$archive_port"
 curl -fsS --retry 10 --retry-all-errors --retry-delay 1 -X PUT "$bucket"
+python3 "$suite/structured.py" "$tmp"
 for tenant in a b; do
   for size in 1 10 100; do
     pod=log-$size
-    awk -v n="$((size*2048))" -v prefix="past-$tenant-$size-" 'BEGIN {
-      for(i=0;i<n;i++) printf "%-511s\n",prefix i
-    }' >"$tmp/archive"
     key="private-artifacts/logs-$tenant/shared-wf/2026/12/10/$pod/main.log"
-    curl -fsS -X PUT --data-binary @"$tmp/archive" "$bucket/$key"
+    curl -fsS -X PUT --data-binary @"$tmp/$tenant-$size" "$bucket/$key"
     kubectl -n "logs-$tenant" wait --for=condition=Ready "pod/$pod" --timeout=120s
   done
 done
@@ -237,7 +235,7 @@ standalone_port=$local_port
 active=false
 if [[ $MODE == multi ]]; then active=true; fi
 variants=()
-for variant in buffered fast both; do
+for variant in both; do
   start_api "$active" "$variant"
   variants+=("$local_port")
 done
@@ -260,6 +258,11 @@ CHECKSUM TABLE run_details, tasks EXTENDED;
 SQL
 }
 snapshot > "$out/before.txt"
-node "$suite/large.mjs" "$standalone_port" "$multi_port" "$archive_port" "$tmp" "${variants[@]}" >&3
+node "$suite/stress.mjs" "$standalone_port" "$multi_port" "$archive_port" "$tmp" "${variants[@]}" >&3 || failed=1
+sleep 3
+for variant in main both; do
+  kubectl logs "api-$active-$variant" | grep '^fixtureReader ' > "$out/$variant.txt"
+done
+test "${failed:-0}" = 0
 snapshot > "$out/after.txt"
 diff -u "$out/before.txt" "$out/after.txt"

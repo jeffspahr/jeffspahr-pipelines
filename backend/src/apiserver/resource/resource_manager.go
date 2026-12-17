@@ -1911,7 +1911,11 @@ func (r *ResourceManager) readRunLogFromArchive(ctx context.Context, workflowMan
 		}
 		return util.NewInternalServerError(err, "Failed to read logs from archive %v due to error fetching the log file", nodeID)
 	}
-	defer logReader.Close()
+	opened := time.Now()
+	defer func() {
+		closeErr := logReader.Close()
+		fmt.Printf("fixtureReader %d %d %t %t %t\n", opened.UnixMilli(), time.Now().UnixMilli(), ctx.Err() != nil, err != nil, closeErr != nil)
+	}()
 
 	err = r.logArchive.CopyLogFromArchiveReader(logReader, dst, archive.ExtractLogOptions{LogFormat: archive.LogFormatText, Timestamps: false})
 	if err != nil {
