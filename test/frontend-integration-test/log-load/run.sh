@@ -177,6 +177,13 @@ metadata:
 spec:
   serviceAccountName: logs-api
   containers:
+  - name: relay
+    image: "$LOG_API_IMAGE"
+    imagePullPolicy: Never
+    command: ["/usr/bin/relay"]
+    env:
+    - {name: STORE, value: "$store_ip"}
+    - {name: DELAY, value: "$REVERSE"}
   - name: server
     resources:
       requests: {cpu: 200m, memory: 256Mi}
@@ -194,7 +201,7 @@ spec:
         secretKeyRef:
           name: logs-db
           key: password
-    - {name: OBJECTSTORECONFIG_HOST, value: "$store_ip"}
+    - {name: OBJECTSTORECONFIG_HOST, value: "127.0.0.1"}
     - {name: OBJECTSTORECONFIG_PORT, value: "8333"}
     - {name: OBJECTSTORECONFIG_REGION, value: us-east-1}
     - {name: OBJECTSTORECONFIG_SECURE, value: "false"}
@@ -202,6 +209,7 @@ spec:
     - {name: KFP_LOG_SAR_CLIENT_QPS, value: "$LOG_RATE"}
     - {name: KFP_LOG_POD_CLIENT_BURST, value: "20"}
     - {name: KFP_LOG_SAR_CLIENT_BURST, value: "20"}
+    - {name: SOAK, value: "1"}
     - {name: KFP_ARCHIVE_EXPERIMENT, value: "$variant"}
     - {name: MULTIUSER, value: "$mode"}
     - {name: KFP_LOG_ARCHIVE_KEY_FORMAT, value: "$layout"}
@@ -217,7 +225,7 @@ YAML
   kubectl wait --for=condition=Ready "pod/$pod" --timeout=120s || {
     kubectl get pods -o wide
     kubectl get events --field-selector "involvedObject.name=$pod" | tail -8
-    kubectl logs "$pod" --tail=120 | grep -Ei 'fatal|fail|error|panic|^F[0-9]|initialized' | grep -Eiv 'secret|password|dsn|mysql:|@tcp' | head -18 || true
+    kubectl logs "$pod" -c server --tail=120 | grep -Ei 'fatal|fail|error|panic|^F[0-9]|initialized' | grep -Eiv 'secret|password|dsn|mysql:|@tcp' | head -18 || true
     return 1
   }
   local_port=$(kubectl get pod "$pod" -o jsonpath='{.status.podIP}')
@@ -225,22 +233,13 @@ YAML
   curl -fsS "http://$local_port:8888/apis/v2/healthz"
 }
 
-start_api true
-multi_port=$local_port
+active=false
+if [[ $MODE == multi ]]; then active=true; fi
+start_api "$active" "$API_FIRST"
 docker exec -i "$database" sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixture mlpipeline' \
   < test/frontend-integration-test/log-load/seed.sql
 
-start_api false
-standalone_port=$local_port
-active=false
-if [[ $MODE == multi ]]; then active=true; fi
-variants=()
-for variant in both structured; do
-  start_api "$active" "$variant"
-  variants+=("$local_port")
-done
-# Healthz is local. Require the RPC gateway to serve the seeded list before timing it.
-for address in "$standalone_port" "$multi_port" "${variants[@]}"; do
+for address in "$local_port"; do
   curl -fsS --max-time 6 --retry 10 --retry-delay 1 --retry-all-errors \
     -H 'kubeflow-userid: a@example.test' "http://$address:8888/apis/v2/runs?namespace=logs-a&sort_by=created_at%20asc&page_size=4" \
     -o "$tmp/list"
@@ -258,11 +257,11 @@ CHECKSUM TABLE run_details, tasks EXTENDED;
 SQL
 }
 snapshot > "$out/before.txt"
-node "$suite/stress.mjs" "$standalone_port" "$multi_port" "$archive_port" "$tmp" "${variants[@]}" >&3 || failed=1
-sleep 3
-for variant in main both structured; do
-  kubectl logs "api-$active-$variant" | grep '^fixtureReader ' > "$out/$variant.txt"
-done
+node "$suite/soak.mjs" "$local_port" "$archive_port" "$tmp" >&3 || failed=1
+pod="api-$active-$API_FIRST"
+kubectl logs "$pod" -c server | grep -E '^(memory|fixtureReader|storeOpen) ' > "$out/api.txt"
+kubectl logs "$pod" -c relay | grep '^relay ' > "$out/relay.txt"
+kubectl get pod "$pod" -o jsonpath='{.status.containerStatuses[*].restartCount}' > "$out/restarts.txt"
 test "${failed:-0}" = 0
 snapshot > "$out/after.txt"
 diff -u "$out/before.txt" "$out/after.txt"

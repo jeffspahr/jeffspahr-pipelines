@@ -1899,7 +1899,9 @@ func (r *ResourceManager) readRunLogFromArchive(ctx context.Context, workflowMan
 		}
 	}
 
+	requested := time.Now()
 	logReader, err := r.objectStore.GetFileReader(ctx, logPath)
+	fmt.Printf("storeOpen %d %d\n", requested.UnixMilli(), time.Since(requested).Milliseconds())
 	if err != nil {
 		switch gcerrors.Code(err) {
 		case gcerrors.NotFound:

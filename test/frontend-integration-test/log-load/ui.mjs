@@ -54,7 +54,7 @@ process.on('message', () => {
     process.send({
       deniedReads,
       connections,
-      rss: process.memoryUsage.rss(),
+      ...process.memoryUsage(),
       cpu: process.cpuUsage(),
     });
   });
