@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
-const [standalone,multi,storage,tmp,both] = process.argv.slice(2);
+const [standalone,multi,storage,tmp,both,structured] = process.argv.slice(2);
 const mode = process.env.MODE;
 const api = mode === 'multi' ? multi : standalone;
 const readers = new Map();
@@ -53,7 +53,7 @@ async function measure(reader,size,kind,round,index) {
   return row.ok;
 }
 try {
-  for(const [reader,address] of Object.entries({direct:api,api,both})) {
+  for(const [reader,address] of Object.entries({direct:api,api,both,structured})) {
     const child=fork(new URL('./ui.mjs',import.meta.url),[address,storage,tmp,mode,reader==='direct'?'direct':'api'],{stdio:['ignore',2,2,'ipc']});
     readers.set(reader,{child});
     const [ready]=await once(child,'message',{signal:AbortSignal.timeout(30000)});
@@ -61,7 +61,7 @@ try {
   }
   let failures=0;
   for(let round=0;round<2;round++){
-    const paths=['direct','api','both'];
+    const paths=['direct','api','both','structured'];
     if((round+Number(process.env.API_FIRST))%2) paths.reverse();
     for(const reader of paths){
       for(const [size,kinds] of [[1,['full','full','full','full']],[10,['full','full','full','full']],

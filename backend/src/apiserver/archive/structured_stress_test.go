@@ -43,13 +43,13 @@ func TestStructuredArchiveParity(t *testing.T) {
 	}
 	for _, opts := range []ExtractLogOptions{{LogFormat: LogFormatText}, {LogFormat: LogFormatText, Timestamps: true}, {LogFormat: LogFormatJSON}} {
 		want := sha256.New()
-		if err := copyArchive(bytes.NewReader(data), want, opts, false, false); err != nil {
+		if err := copyRecords(bytes.NewReader(data), want, opts, false, false, false); err != nil {
 			t.Fatal(err)
 		}
 		for name, src := range map[string][]byte{"raw": data, "gzip": gz.Bytes(), "tar.gz": tgz.Bytes()} {
 			for _, optimized := range []bool{false, true} {
 				got := sha256.New()
-				err := copyArchive(bytes.NewReader(src), got, opts, optimized, optimized)
+				err := copyRecords(bytes.NewReader(src), got, opts, optimized, optimized, optimized)
 				if err != nil || !bytes.Equal(got.Sum(nil), want.Sum(nil)) {
 					t.Fatalf("format %v, %s optimized %t: mismatch or error %v", opts, name, optimized, err)
 				}
@@ -58,7 +58,7 @@ func TestStructuredArchiveParity(t *testing.T) {
 	}
 	for _, optimized := range []bool{false, true} {
 		for _, src := range [][]byte{gz.Bytes()[:gz.Len()-5], tgz.Bytes()[:tgz.Len()/2]} {
-			if err := copyArchive(bytes.NewReader(src), io.Discard, ExtractLogOptions{LogFormat: LogFormatText}, optimized, optimized); err == nil {
+			if err := copyRecords(bytes.NewReader(src), io.Discard, ExtractLogOptions{LogFormat: LogFormatText}, optimized, optimized, optimized); err == nil {
 				t.Fatal("truncated input succeeded")
 			}
 		}

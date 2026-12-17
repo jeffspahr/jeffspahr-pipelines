@@ -1,7 +1,7 @@
 name: Log reader qualification
 on:
   push:
-    branches: [codex/archive-stress-dec17]
+    branches: [codex/structured-profile-dec17]
 permissions:
   contents: read
 jobs:
@@ -42,7 +42,7 @@ jobs:
           go version
           go test -mod=readonly ./backend/src/apiserver/resource ./backend/src/apiserver/server -run '^TestLog(LookupQueue|PoolBudget|TenantAndLookupHeadroom|OverloadBeforeScopeLookup)' -count=1 -v
           go test -mod=readonly ./backend/src/apiserver/archive -count=1
-          for variant in main buffered fast both; do
+          for variant in main buffered fast both structured; do
             KFP_ARCHIVE_EXPERIMENT="$variant" go test -mod=readonly ./backend/src/apiserver/archive -count=1 -run 'TestCopyLogFromArchive|TestArchive'
           done
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
@@ -80,7 +80,7 @@ jobs:
             tail -65 /tmp/logs | grep -Eiv 'token|password|secret|credential|certificate|@tcp|kubeconfig' | cut -c1-200
             exit 1
           }
-          test "$(wc -l < evidence/results.jsonl)" = 120
+          test "$(wc -l < evidence/results.jsonl)" = 160
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

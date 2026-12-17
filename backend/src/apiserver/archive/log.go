@@ -274,7 +274,8 @@ func (a *LogArchive) CopyLogFromArchive(logContent []byte, dst io.Writer, opts E
 func (a *LogArchive) CopyLogFromArchiveReader(logReader io.Reader, dst io.Writer, opts ExtractLogOptions) error {
 	// Fork-only: select one of four otherwise identical server builds at startup.
 	variant := os.Getenv("KFP_ARCHIVE_EXPERIMENT")
-	return copyArchive(logReader, dst, opts, variant == "fast" || variant == "both", variant == "buffered" || variant == "both")
+	structured := variant == "structured"
+	return copyRecords(logReader, dst, opts, structured || variant == "fast" || variant == "both", structured || variant == "buffered" || variant == "both", structured)
 }
 
 // Only skip the parsers if no Docker wrapper, CRI stream marker or
@@ -286,6 +287,36 @@ func plainArchiveLine(line []byte) bool {
 }
 
 func copyArchive(logReader io.Reader, dst io.Writer, opts ExtractLogOptions, fast, buffered bool) error {
+	return copyRecords(logReader, dst, opts, fast, buffered, false)
+}
+
+// Match only a timestamp followed by one space. The original CRI expression
+// picks the last matching stream marker, so defer ambiguous payloads to it.
+func timestampRecord(line []byte) (stamp, message []byte) {
+	if len(line) < 14 || line[4] != '-' || line[7] != '-' || line[10] != 'T' {
+		return nil, nil
+	}
+	for _, i := range [...]int{0, 1, 2, 3, 5, 6, 8, 9} {
+		if line[i] < '0' || line[i] > '9' {
+			return nil, nil
+		}
+	}
+	end := bytes.IndexByte(line, ' ')
+	if end < 12 || end > 40 || bytes.ContainsAny(line[11:end], "\t\r\f\n") {
+		return nil, nil
+	}
+	payload := line[end+1:]
+	if bytes.HasPrefix(payload, []byte("stdout F ")) || bytes.HasPrefix(payload, []byte("stderr F ")) ||
+		bytes.HasPrefix(payload, []byte("stdout P ")) || bytes.HasPrefix(payload, []byte("stderr P ")) {
+		payload = payload[9:]
+	}
+	if len(payload) == 0 || bytes.Contains(payload, []byte("stdout")) || bytes.Contains(payload, []byte("stderr")) {
+		return nil, nil
+	}
+	return line[:end], payload
+}
+
+func copyRecords(logReader io.Reader, dst io.Writer, opts ExtractLogOptions, fast, buffered, structured bool) error {
 	reader, closeReader, err := decompressLogArchiveReader(logReader)
 	if err != nil {
 		return err
@@ -316,9 +347,15 @@ func copyArchive(logReader io.Reader, dst io.Writer, opts ExtractLogOptions, fas
 			Log       *string   `json:"log"`
 			Timestamp time.Time `json:"timestamp,omitempty"`
 		}
-		if fast && plainArchiveLine(bytes) {
+		var stamp, payload []byte
+		if structured {
+			stamp, payload = timestampRecord(bytes)
+		}
+		if stamp != nil {
+			err = writeLogLn(dst, payload, stamp, opts)
+		} else if fast && plainArchiveLine(bytes) {
 			err = writeLogLn(dst, bytes, nil, opts)
-		} else if json.Unmarshal(bytes, &entry) == nil && entry.Log != nil {
+		} else if decodeErr := json.Unmarshal(bytes, &entry); decodeErr == nil && entry.Log != nil {
 			if opts.LogFormat == LogFormatJSON {
 				err = writeBytesLn(dst, bytes)
 			} else if opts.Timestamps && !entry.Timestamp.IsZero() {
@@ -326,7 +363,7 @@ func copyArchive(logReader io.Reader, dst io.Writer, opts ExtractLogOptions, fas
 			} else {
 				_, err = fmt.Fprintln(dst, *entry.Log)
 			}
-		} else if json.Valid(bytes) {
+		} else if (structured && decodeErr == nil) || json.Valid(bytes) {
 			err = writeLogLn(dst, bytes, nil, opts)
 		} else if result := crioLogPrefixExp.FindSubmatch(bytes); len(result) == 4 {
 			err = writeLogLn(dst, result[3], result[1], opts)

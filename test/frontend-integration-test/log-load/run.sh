@@ -235,7 +235,7 @@ standalone_port=$local_port
 active=false
 if [[ $MODE == multi ]]; then active=true; fi
 variants=()
-for variant in both; do
+for variant in both structured; do
   start_api "$active" "$variant"
   variants+=("$local_port")
 done
@@ -260,7 +260,7 @@ SQL
 snapshot > "$out/before.txt"
 node "$suite/stress.mjs" "$standalone_port" "$multi_port" "$archive_port" "$tmp" "${variants[@]}" >&3 || failed=1
 sleep 3
-for variant in main both; do
+for variant in main both structured; do
   kubectl logs "api-$active-$variant" | grep '^fixtureReader ' > "$out/$variant.txt"
 done
 test "${failed:-0}" = 0
