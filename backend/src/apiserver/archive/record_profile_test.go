@@ -5,11 +5,13 @@ package archive
 import (
 	"bytes"
 	"io"
+	"os"
 	"strings"
 	"testing"
 )
 
 func BenchmarkStructured(b *testing.B) {
+	structured := os.Getenv("KFP_ARCHIVE_EXPERIMENT") == "structured"
 	stamp := "2026-12-10T00:00:00Z"
 	msg := "a-0-café-" + strings.Repeat("x", 501)
 	for _, c := range []struct{ name, line string }{
@@ -24,7 +26,7 @@ func BenchmarkStructured(b *testing.B) {
 			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := copyRecords(bytes.NewReader(data), io.Discard, ExtractLogOptions{LogFormat: LogFormatText}, true, true, true); err != nil {
+				if err := copyRecords(bytes.NewReader(data), io.Discard, ExtractLogOptions{LogFormat: LogFormatText}, true, true, structured); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -54,4 +56,31 @@ func TestRecordFallbackParity(t *testing.T) {
 			t.Fatalf("output changed for %v", opts)
 		}
 	}
+}
+
+// Compare the shortcut with the original expression ordering, including
+// invalid UTF-8, partial CRI markers and malformed time prefixes.
+func FuzzTimestampRecord(f *testing.F) {
+	for _, payload := range []string{"stderr F value", "stdout P one stderr F two", "\t", "\xff", "stdout F ", "plain", "stdout\tP\tmore"} {
+		f.Add("00:00:00Z", payload)
+	}
+	f.Fuzz(func(t *testing.T, clock, payload string) {
+		if len(clock) > 100 || len(payload) > 2048 || strings.ContainsAny(clock+payload, "\n") {
+			t.Skip()
+		}
+		line := []byte("2026-12-10T" + clock + " " + payload)
+		stamp, msg := timestampRecord(line)
+		if stamp == nil {
+			return
+		}
+		var wantStamp, wantMsg []byte
+		if m := crioLogPrefixExp.FindSubmatch(line); len(m) == 4 {
+			wantStamp, wantMsg = m[1], m[3]
+		} else if m := k8sLogPrefixExp.FindSubmatch(line); len(m) == 3 {
+			wantStamp, wantMsg = m[1], m[2]
+		}
+		if !bytes.Equal(stamp, wantStamp) || !bytes.Equal(msg, wantMsg) {
+			t.Fatalf("prefix mismatch %q", line)
+		}
+	})
 }
