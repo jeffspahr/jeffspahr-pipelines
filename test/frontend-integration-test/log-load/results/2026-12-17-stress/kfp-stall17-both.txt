@@ -1,0 +1,47 @@
+=== RUN   TestConcurrentStalledArchiveCancellation
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390528 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390527 1797520390529 true true false
+fixtureReader 1797520390528 1797520390529 true true false
+    archive_stress_test.go:81: 12 stalled readers closed in 162.208µs
+--- PASS: TestConcurrentStalledArchiveCancellation (0.00s)
+=== RUN   TestConcurrentStalledArchiveCancellation
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390530 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+fixtureReader 1797520390529 1797520390530 true true false
+    archive_stress_test.go:81: 12 stalled readers closed in 51µs
+--- PASS: TestConcurrentStalledArchiveCancellation (0.00s)
+=== RUN   TestConcurrentStalledArchiveCancellation
+fixtureReader 1797520390530 1797520390531 true true false
+fixtureReader 1797520390531 1797520390531 true true false
+fixtureReader 1797520390530 1797520390531 true true false
+fixtureReader 1797520390530 1797520390531 true true false
+fixtureReader 1797520390530 1797520390531 true true false
+fixtureReader 1797520390530 1797520390531 true true false
+fixtureReader 1797520390531 1797520390531 true true false
+fixtureReader 1797520390531 1797520390531 true true false
+fixtureReader 1797520390531 1797520390531 true true false
+fixtureReader 1797520390530 1797520390531 true true false
+fixtureReader 1797520390531 1797520390531 true true false
+fixtureReader 1797520390530 1797520390531 true true false
+    archive_stress_test.go:81: 12 stalled readers closed in 36.417µs
+--- PASS: TestConcurrentStalledArchiveCancellation (0.00s)
+PASS
+ok  	github.com/kubeflow/pipelines/backend/src/apiserver/resource	0.969s

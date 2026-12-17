@@ -1,0 +1,11 @@
+=== RUN   TestArchiveBlockedClients
+    archive_stress_test.go:107: 6 blocked writers exited in 409.625µs
+--- PASS: TestArchiveBlockedClients (0.28s)
+=== RUN   TestArchiveBlockedClients
+    archive_stress_test.go:107: 6 blocked writers exited in 292.166µs
+--- PASS: TestArchiveBlockedClients (0.28s)
+=== RUN   TestArchiveBlockedClients
+    archive_stress_test.go:107: 6 blocked writers exited in 363.375µs
+--- PASS: TestArchiveBlockedClients (0.39s)
+PASS
+ok  	github.com/kubeflow/pipelines/backend/src/apiserver/server	1.936s
