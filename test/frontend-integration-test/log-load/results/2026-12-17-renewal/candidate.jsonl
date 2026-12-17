@@ -1,0 +1,5 @@
+{"authorizedAfterMs":16500,"idle":5,"active":17,"other":18}
+{"source":"live-pod","fresh":403,"ended":"TypeError","afterRemovalMs":3433.492392,"afterDenialMs":3370.714577999999,"lastChunkAfterDenialMs":-16605.392041}
+{"source":"init-driver","fresh":403,"ended":"TypeError","afterRemovalMs":3461.7143050000013,"afterDenialMs":3398.9364910000004,"lastChunkAfterDenialMs":3209.4361910000007}
+{"otherContinued":17,"otherEnded":false}
+{"refilled":4,"excess":429,"retrySeconds":2}
