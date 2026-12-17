@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 02dbd9764bde712d858328f82bc6f10155216fbd
+Type: cpu
+Time: 2026-12-17 14:39:29 UTC
+Duration: 3.49s, Total samples = 5.74s (164.65%)
+Showing nodes accounting for 5.32s, 92.68% of 5.74s total
+Dropped 119 nodes (cum <= 0.03s)
+Showing top 25 nodes out of 69
+      flat  flat%   sum%        cum   cum%
+     4.64s 80.84% 80.84%      4.64s 80.84%  internal/runtime/syscall/linux.Syscall6
+     0.11s  1.92% 82.75%      0.11s  1.92%  runtime.memmove
+     0.04s   0.7% 83.45%      0.23s  4.01%  github.com/prometheus/client_golang/prometheus.(*CounterVec).GetMetricWithLabelValues (inline)
+     0.04s   0.7% 84.15%      0.11s  1.92%  github.com/prometheus/client_golang/prometheus.(*MetricVec).hashLabelValues
+     0.04s   0.7% 84.84%      0.04s   0.7%  runtime.stealWork
+     0.03s  0.52% 85.37%      1.14s 19.86%  bufio.(*Reader).Read
+     0.03s  0.52% 85.89%      3.38s 58.89%  github.com/kubeflow/pipelines/backend/src/apiserver/server.(*runLogResponseWriter).Write
+     0.03s  0.52% 86.41%      0.03s  0.52%  github.com/prometheus/client_golang/prometheus.(*counter).Add
+     0.03s  0.52% 86.93%      0.03s  0.52%  github.com/prometheus/client_golang/prometheus.hashAdd
+     0.03s  0.52% 87.46%      0.03s  0.52%  net/http/internal.parseHexUint
+     0.03s  0.52% 87.98%      0.03s  0.52%  runtime.nanotime (inline)
+     0.03s  0.52% 88.50%      0.85s 14.81%  runtime.netpoll
+     0.03s  0.52% 89.02%      0.03s  0.52%  sync/atomic.(*Int32).Add (inline)
+     0.02s  0.35% 89.37%      0.05s  0.87%  fmt.(*pp).doPrintf
+     0.02s  0.35% 89.72%      0.11s  1.92%  fmt.Fprintf
+     0.02s  0.35% 90.07%      0.25s  4.36%  github.com/prometheus/client_golang/prometheus.(*CounterVec).WithLabelValues
+     0.02s  0.35% 90.42%      0.19s  3.31%  github.com/prometheus/client_golang/prometheus.(*MetricVec).GetMetricWithLabelValues
+     0.02s  0.35% 90.77%      0.04s   0.7%  github.com/prometheus/client_golang/prometheus.validateLabelValues
+     0.02s  0.35% 91.11%      1.13s 19.69%  internal/poll.(*FD).Read
+     0.02s  0.35% 91.46%      0.93s 16.20%  runtime.findRunnable
+     0.02s  0.35% 91.81%      3.86s 67.25%  syscall.RawSyscall6
+     0.02s  0.35% 92.16%      3.91s 68.12%  syscall.Syscall
+     0.01s  0.17% 92.33%      0.04s   0.7%  bufio.(*Reader).Peek
+     0.01s  0.17% 92.51%      3.05s 53.14%  bufio.(*Writer).Write
+     0.01s  0.17% 92.68%      0.03s  0.52%  fmt.(*fmt).fmtInteger

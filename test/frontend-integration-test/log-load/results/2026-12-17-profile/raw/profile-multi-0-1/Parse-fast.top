@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 793b160b350f08870d8c5f246afa510e42359aa6
+Type: cpu
+Time: 2026-12-17 14:38:44 UTC
+Duration: 3.48s, Total samples = 4.40s (126.39%)
+Showing nodes accounting for 3.64s, 82.73% of 4.40s total
+Dropped 77 nodes (cum <= 0.02s)
+Showing top 25 nodes out of 91
+      flat  flat%   sum%        cum   cum%
+     0.96s 21.82% 21.82%      0.96s 21.82%  indexbytebody
+     0.48s 10.91% 32.73%      0.53s 12.05%  bytes.TrimLeft
+     0.23s  5.23% 37.95%      1.19s 27.05%  bytes.Index
+     0.21s  4.77% 42.73%      0.21s  4.77%  runtime.memmove
+     0.17s  3.86% 46.59%      0.17s  3.86%  memeqbody
+     0.17s  3.86% 50.45%      0.40s  9.09%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.17s  3.86% 54.32%      0.36s  8.18%  runtime.scanObject
+     0.13s  2.95% 57.27%      0.17s  3.86%  runtime.tryDeferToSpanScan
+     0.11s  2.50% 59.77%      0.80s 18.18%  bufio.(*Scanner).Scan
+     0.11s  2.50% 62.27%      0.11s  2.50%  internal/bytealg.IndexByte
+     0.10s  2.27% 64.55%      0.21s  4.77%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeBytesLn
+     0.09s  2.05% 66.59%      1.16s 26.36%  bytes.IndexByte (inline)
+     0.08s  1.82% 68.41%      3.39s 77.05%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.copyArchive
+     0.08s  1.82% 70.23%      0.11s  2.50%  runtime.findObject
+     0.08s  1.82% 72.05%      0.08s  1.82%  runtime.futex
+     0.07s  1.59% 73.64%      0.11s  2.50%  runtime.mallocgcTinySC2
+     0.05s  1.14% 74.77%      1.83s 41.59%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.plainArchiveLine
+     0.05s  1.14% 75.91%      0.09s  2.05%  runtime.mallocgcSmallScanSlowPath
+     0.05s  1.14% 77.05%      0.08s  1.82%  runtime.typePointers.next
+     0.05s  1.14% 78.18%      0.05s  1.14%  runtime.typePointers.nextFast (inline)
+     0.04s  0.91% 79.09%      0.44s 10.00%  bufio.ScanLines
+     0.04s  0.91% 80.00%      1.23s 27.95%  bytes.Contains (inline)
+     0.04s  0.91% 80.91%      0.04s  0.91%  runtime.(*mspan).base (inline)
+     0.04s  0.91% 81.82%      0.04s  0.91%  runtime.acquirem (inline)
+     0.04s  0.91% 82.73%      0.04s  0.91%  runtime.add (inline)

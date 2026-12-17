@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 02dbd9764bde712d858328f82bc6f10155216fbd
+Type: cpu
+Time: 2026-12-17 14:38:57 UTC
+Duration: 3.64s, Total samples = 5.70s (156.68%)
+Showing nodes accounting for 5.08s, 89.12% of 5.70s total
+Dropped 98 nodes (cum <= 0.03s)
+Showing top 25 nodes out of 92
+      flat  flat%   sum%        cum   cum%
+     4.01s 70.35% 70.35%      4.01s 70.35%  internal/runtime/syscall/linux.Syscall6
+     0.14s  2.46% 72.81%      0.14s  2.46%  runtime.memmove
+     0.09s  1.58% 74.39%      0.49s  8.60%  runtime.netpoll
+     0.09s  1.58% 75.96%      0.09s  1.58%  sync/atomic.(*Int32).Add (inline)
+     0.06s  1.05% 77.02%      0.14s  2.46%  github.com/prometheus/client_golang/prometheus.(*MetricVec).hashLabelValues
+     0.06s  1.05% 78.07%      0.10s  1.75%  net/http.(*conn).hijacked
+     0.05s  0.88% 78.95%      3.03s 53.16%  bufio.(*Writer).Write
+     0.05s  0.88% 79.82%      0.05s  0.88%  internal/poll.(*fdMutex).rwunlock
+     0.05s  0.88% 80.70%      1.17s 20.53%  net/http/internal.(*chunkedReader).Read
+     0.05s  0.88% 81.58%      0.05s  0.88%  runtime.futex
+     0.04s   0.7% 82.28%      0.05s  0.88%  fmt.(*fmt).fmtInteger
+     0.04s   0.7% 82.98%      0.04s   0.7%  github.com/prometheus/client_golang/prometheus.matchLabelValues (inline)
+     0.04s   0.7% 83.68%      0.04s   0.7%  internal/sync.(*Mutex).Unlock (inline)
+     0.03s  0.53% 84.21%      3.62s 63.51%  github.com/kubeflow/pipelines/backend/src/apiserver/server.(*runLogResponseWriter).Write
+     0.03s  0.53% 84.74%      0.10s  1.75%  github.com/prometheus/client_golang/prometheus.(*metricMap).getMetricWithHashAndLabelValues
+     0.03s  0.53% 85.26%      0.03s  0.53%  github.com/prometheus/client_golang/prometheus.hashAdd
+     0.03s  0.53% 85.79%      0.05s  0.88%  github.com/prometheus/client_golang/prometheus.validateLabelValues
+     0.03s  0.53% 86.32%      0.07s  1.23%  net/http/internal.(*chunkedReader).beginChunk
+     0.03s  0.53% 86.84%      0.03s  0.53%  runtime.mallocgcTinySC2
+     0.03s  0.53% 87.37%      0.03s  0.53%  runtime.reentersyscall
+     0.02s  0.35% 87.72%      3.01s 52.81%  bufio.(*Writer).Flush
+     0.02s  0.35% 88.07%      3.65s 64.04%  github.com/kubeflow/pipelines/backend/src/apiserver/server.BenchmarkArchiveHTTP.func1.1
+     0.02s  0.35% 88.42%      0.39s  6.84%  github.com/prometheus/client_golang/prometheus.(*CounterVec).GetMetricWithLabelValues (inline)
+     0.02s  0.35% 88.77%      0.41s  7.19%  github.com/prometheus/client_golang/prometheus.(*CounterVec).WithLabelValues
+     0.02s  0.35% 89.12%      0.06s  1.05%  github.com/prometheus/client_golang/prometheus.findMetricWithLabelValues

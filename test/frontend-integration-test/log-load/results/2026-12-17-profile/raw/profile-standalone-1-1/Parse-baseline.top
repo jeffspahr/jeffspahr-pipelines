@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 793b160b350f08870d8c5f246afa510e42359aa6
+Type: cpu
+Time: 2026-12-17 14:37:30 UTC
+Duration: 3.41s, Total samples = 3.46s (101.47%)
+Showing nodes accounting for 3.33s, 96.24% of 3.46s total
+Dropped 49 nodes (cum <= 0.02s)
+Showing top 25 nodes out of 30
+      flat  flat%   sum%        cum   cum%
+     1.28s 36.99% 36.99%      3.12s 90.17%  regexp.(*Regexp).tryBacktrack
+     0.74s 21.39% 58.38%      0.74s 21.39%  regexp.(*bitState).shouldVisit (inline)
+     0.41s 11.85% 70.23%      0.57s 16.47%  regexp.(*bitState).push (inline)
+     0.23s  6.65% 76.88%      0.29s  8.38%  regexp.(*inputBytes).step
+     0.17s  4.91% 81.79%      0.17s  4.91%  regexp/syntax.(*Inst).MatchRunePos
+     0.13s  3.76% 85.55%      0.13s  3.76%  unicode/utf8.DecodeLastRune
+     0.11s  3.18% 88.73%      3.33s 96.24%  regexp.(*Regexp).backtrack
+     0.08s  2.31% 91.04%      0.26s  7.51%  regexp.(*inputBytes).context
+     0.08s  2.31% 93.35%      0.08s  2.31%  unicode/utf8.DecodeRune (inline)
+     0.05s  1.45% 94.80%      0.05s  1.45%  regexp.lazyFlag.match
+     0.03s  0.87% 95.66%      0.03s  0.87%  regexp.newLazyFlag (inline)
+     0.01s  0.29% 95.95%      3.44s 99.42%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.copyArchive
+     0.01s  0.29% 96.24%      0.02s  0.58%  regexp.(*bitState).reset
+         0     0% 96.24%      0.05s  1.45%  encoding/json.Unmarshal (inline)
+         0     0% 96.24%      0.04s  1.16%  encoding/json.Valid (inline)
+         0     0% 96.24%      0.04s  1.16%  encoding/json.checkValid
+         0     0% 96.24%      0.07s  2.02%  encoding/json.transformSyntacticError
+         0     0% 96.24%      0.03s  0.87%  encoding/json.transformUnmarshalError
+         0     0% 96.24%      0.03s  0.87%  encoding/json/internal/jsonwire.(*InvalidTextError).Error
+         0     0% 96.24%      0.05s  1.45%  encoding/json/v2.Unmarshal
+         0     0% 96.24%      3.44s 99.42%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.BenchmarkArchiveParse.func1
+         0     0% 96.24%      3.33s 96.24%  regexp.(*Regexp).FindSubmatch
+         0     0% 96.24%      3.33s 96.24%  regexp.(*Regexp).find
+         0     0% 96.24%      0.17s  4.91%  regexp/syntax.(*Inst).MatchRune (inline)
+         0     0% 96.24%      0.02s  0.58%  runtime.systemstack

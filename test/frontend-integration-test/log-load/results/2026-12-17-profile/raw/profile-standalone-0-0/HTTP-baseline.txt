@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: github.com/kubeflow/pipelines/backend/src/apiserver/server
+cpu: AMD EPYC 9V45 96-Core Processor
+BenchmarkArchiveHTTP/baseline-4         	     463	   2662530 ns/op	 393.83 MB/s	   10180 B/op	     586 allocs/op
+BenchmarkArchiveHTTP/baseline-4         	     452	   2580738 ns/op	 406.31 MB/s	   10070 B/op	     586 allocs/op
+BenchmarkArchiveHTTP/baseline-4         	     453	   2638595 ns/op	 397.40 MB/s	   10052 B/op	     586 allocs/op
+PASS
+ok  	github.com/kubeflow/pipelines/backend/src/apiserver/server	3.629s

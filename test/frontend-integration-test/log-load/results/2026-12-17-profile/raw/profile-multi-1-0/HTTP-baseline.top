@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 02dbd9764bde712d858328f82bc6f10155216fbd
+Type: cpu
+Time: 2026-12-17 14:37:55 UTC
+Duration: 3.64s, Total samples = 6.26s (171.89%)
+Showing nodes accounting for 5.59s, 89.30% of 6.26s total
+Dropped 82 nodes (cum <= 0.03s)
+Showing top 25 nodes out of 82
+      flat  flat%   sum%        cum   cum%
+     4.13s 65.97% 65.97%      4.13s 65.97%  internal/runtime/syscall/linux.Syscall6
+     0.21s  3.35% 69.33%      0.21s  3.35%  runtime.memmove
+     0.15s  2.40% 71.73%      0.15s  2.40%  sync/atomic.(*Int32).Add (inline)
+     0.14s  2.24% 73.96%      0.70s 11.18%  runtime.netpoll
+     0.12s  1.92% 75.88%      0.17s  2.72%  net/http.(*conn).hijacked
+     0.10s  1.60% 77.48%      0.17s  2.72%  runtime.stealWork
+     0.07s  1.12% 78.59%      0.07s  1.12%  runtime.mallocgcTinySC2
+     0.06s  0.96% 79.55%      0.18s  2.88%  github.com/prometheus/client_golang/prometheus.(*MetricVec).hashLabelValues
+     0.06s  0.96% 80.51%      0.06s  0.96%  unicode/utf8.ValidString
+     0.05s   0.8% 81.31%      0.05s   0.8%  github.com/prometheus/client_golang/prometheus.(*counter).Add
+     0.05s   0.8% 82.11%      0.05s   0.8%  github.com/prometheus/client_golang/prometheus.constrainLabelValues
+     0.05s   0.8% 82.91%      0.06s  0.96%  github.com/prometheus/client_golang/prometheus.findMetricWithLabelValues
+     0.05s   0.8% 83.71%      0.05s   0.8%  internal/sync.(*Mutex).Unlock (inline)
+     0.05s   0.8% 84.50%      0.06s  0.96%  runtime.exitsyscall
+     0.04s  0.64% 85.14%      0.04s  0.64%  github.com/prometheus/client_golang/prometheus.hashAdd
+     0.04s  0.64% 85.78%      0.04s  0.64%  runtime.lock2
+     0.03s  0.48% 86.26%      1.13s 18.05%  bufio.(*Reader).Read
+     0.03s  0.48% 86.74%      0.55s  8.79%  github.com/prometheus/client_golang/prometheus.(*MetricVec).GetMetricWithLabelValues
+     0.03s  0.48% 87.22%      0.12s  1.92%  github.com/prometheus/client_golang/prometheus.(*metricMap).getMetricWithHashAndLabelValues
+     0.03s  0.48% 87.70%      1.20s 19.17%  net/http/internal.(*chunkedReader).Read
+     0.02s  0.32% 88.02%         3s 47.92%  bufio.(*Writer).Write
+     0.02s  0.32% 88.34%      3.85s 61.50%  github.com/kubeflow/pipelines/backend/src/apiserver/server.(*runLogResponseWriter).Write
+     0.02s  0.32% 88.66%      0.57s  9.11%  github.com/prometheus/client_golang/prometheus.(*CounterVec).GetMetricWithLabelValues (inline)
+     0.02s  0.32% 88.98%      3.21s 51.28%  net/http.(*response).Write
+     0.02s  0.32% 89.30%      0.09s  1.44%  sync.(*RWMutex).RLock (inline)

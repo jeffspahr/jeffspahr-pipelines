@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 793b160b350f08870d8c5f246afa510e42359aa6
+Type: cpu
+Time: 2026-12-17 14:37:46 UTC
+Duration: 3.30s, Total samples = 4.23s (128.11%)
+Showing nodes accounting for 3.55s, 83.92% of 4.23s total
+Dropped 95 nodes (cum <= 0.02s)
+Showing top 25 nodes out of 84
+      flat  flat%   sum%        cum   cum%
+     0.79s 18.68% 18.68%      0.79s 18.68%  indexbytebody
+     0.44s 10.40% 29.08%      1.28s 30.26%  bytes.Index
+     0.34s  8.04% 37.12%      0.41s  9.69%  bytes.TrimLeft
+     0.30s  7.09% 44.21%      0.30s  7.09%  runtime.memmove
+     0.18s  4.26% 48.46%      0.38s  8.98%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.17s  4.02% 52.48%      0.20s  4.73%  runtime.tryDeferToSpanScan
+     0.11s  2.60% 55.08%      0.11s  2.60%  memeqbody
+     0.11s  2.60% 57.68%      0.38s  8.98%  runtime.scanObject
+     0.10s  2.36% 60.05%      3.30s 78.01%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.copyArchive
+     0.10s  2.36% 62.41%      0.20s  4.73%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeBytesLn
+     0.09s  2.13% 64.54%      0.75s 17.73%  bufio.(*Scanner).Scan
+     0.09s  2.13% 66.67%      0.96s 22.70%  bytes.IndexByte (inline)
+     0.08s  1.89% 68.56%      1.81s 42.79%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.plainArchiveLine
+     0.08s  1.89% 70.45%      0.08s  1.89%  internal/bytealg.IndexByte
+     0.08s  1.89% 72.34%      0.08s  1.89%  runtime.futex
+     0.06s  1.42% 73.76%      0.08s  1.89%  runtime.spanOf (inline)
+     0.06s  1.42% 75.18%      0.10s  2.36%  runtime.typePointers.next
+     0.06s  1.42% 76.60%      0.06s  1.42%  runtime.typePointers.nextFast (inline)
+     0.05s  1.18% 77.78%      0.05s  1.18%  bytes.makeASCIISet (inline)
+     0.05s  1.18% 78.96%      0.05s  1.18%  internal/bytealg.Cutover (inline)
+     0.05s  1.18% 80.14%      0.10s  2.36%  runtime.mallocgcTinySC2
+     0.04s  0.95% 81.09%      0.24s  5.67%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.writeLogLn
+     0.04s  0.95% 82.03%      0.04s  0.95%  internal/runtime/gc/scan.scanSpanPackedAVX512
+     0.04s  0.95% 82.98%      0.13s  3.07%  runtime.findObject
+     0.04s  0.95% 83.92%      0.04s  0.95%  runtime.getGCMask (inline)

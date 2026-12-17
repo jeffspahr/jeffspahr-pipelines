@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 793b160b350f08870d8c5f246afa510e42359aa6
+Type: cpu
+Time: 2026-12-17 14:38:37 UTC
+Duration: 3.38s, Total samples = 3.46s (102.48%)
+Showing nodes accounting for 3.37s, 97.40% of 3.46s total
+Dropped 36 nodes (cum <= 0.02s)
+Showing top 25 nodes out of 39
+      flat  flat%   sum%        cum   cum%
+     1.55s 44.80% 44.80%      3.05s 88.15%  regexp.(*Regexp).tryBacktrack
+     0.71s 20.52% 65.32%      0.71s 20.52%  regexp.(*bitState).shouldVisit (inline)
+     0.20s  5.78% 71.10%      0.29s  8.38%  regexp.(*bitState).push (inline)
+     0.20s  5.78% 76.88%      0.20s  5.78%  regexp.(*inputBytes).step
+     0.16s  4.62% 81.50%      0.16s  4.62%  regexp/syntax.(*Inst).MatchRunePos
+     0.15s  4.34% 85.84%      3.25s 93.93%  regexp.(*Regexp).backtrack
+     0.12s  3.47% 89.31%      0.12s  3.47%  unicode/utf8.DecodeLastRune
+     0.10s  2.89% 92.20%      0.23s  6.65%  regexp.(*inputBytes).context
+     0.05s  1.45% 93.64%      0.05s  1.45%  regexp.lazyFlag.match
+     0.03s  0.87% 94.51%      0.03s  0.87%  runtime.memmove
+     0.03s  0.87% 95.38%      0.05s  1.45%  runtime.scanObject
+     0.02s  0.58% 95.95%      0.03s  0.87%  runtime.tryDeferToSpanScan
+     0.02s  0.58% 96.53%      0.02s  0.58%  strings.(*genericReplacer).lookup
+     0.01s  0.29% 96.82%      0.02s  0.58%  runtime.concatstrings
+     0.01s  0.29% 97.11%      0.02s  0.58%  runtime.mallocgc
+     0.01s  0.29% 97.40%      0.04s  1.16%  strings.(*genericReplacer).WriteString
+         0     0% 97.40%      0.04s  1.16%  encoding/json.Unmarshal (inline)
+         0     0% 97.40%      0.07s  2.02%  encoding/json.Valid (inline)
+         0     0% 97.40%      0.07s  2.02%  encoding/json.checkValid
+         0     0% 97.40%      0.09s  2.60%  encoding/json.transformSyntacticError
+         0     0% 97.40%      0.03s  0.87%  encoding/json.transformUnmarshalError
+         0     0% 97.40%      0.02s  0.58%  encoding/json/internal/jsonwire.(*InvalidTextError).Error
+         0     0% 97.40%      0.04s  1.16%  encoding/json/v2.Unmarshal
+         0     0% 97.40%      3.37s 97.40%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.BenchmarkArchiveParse.func1
+         0     0% 97.40%      3.36s 97.11%  github.com/kubeflow/pipelines/backend/src/apiserver/archive.copyArchive

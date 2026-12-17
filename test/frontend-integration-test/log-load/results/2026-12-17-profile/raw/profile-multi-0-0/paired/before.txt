@@ -1,0 +1,7 @@
+COUNT(*)
+516
+COUNT(*)
+1548
+Table	Checksum
+mlpipeline.run_details	3753050173
+mlpipeline.tasks	428439851

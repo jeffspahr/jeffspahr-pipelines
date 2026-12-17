@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 02dbd9764bde712d858328f82bc6f10155216fbd
+Type: cpu
+Time: 2026-12-17 14:37:56 UTC
+Duration: 3.60s, Total samples = 5.88s (163.16%)
+Showing nodes accounting for 5.45s, 92.69% of 5.88s total
+Dropped 114 nodes (cum <= 0.03s)
+Showing top 25 nodes out of 70
+      flat  flat%   sum%        cum   cum%
+     4.72s 80.27% 80.27%      4.72s 80.27%  internal/runtime/syscall/linux.Syscall6
+     0.13s  2.21% 82.48%      0.13s  2.21%  runtime.memmove
+     0.05s  0.85% 83.33%      0.07s  1.19%  runtime.stealWork
+     0.04s  0.68% 84.01%      3.21s 54.59%  bufio.(*Writer).Flush
+     0.04s  0.68% 84.69%      0.04s  0.68%  internal/sync.(*Mutex).Unlock (inline)
+     0.04s  0.68% 85.37%      0.04s  0.68%  runtime.nanotime (inline)
+     0.03s  0.51% 85.88%      0.96s 16.33%  bufio.(*Reader).Read
+     0.03s  0.51% 86.39%      0.17s  2.89%  github.com/prometheus/client_golang/prometheus.(*MetricVec).GetMetricWithLabelValues
+     0.03s  0.51% 86.90%      0.03s  0.51%  github.com/prometheus/client_golang/prometheus.(*counter).Add
+     0.03s  0.51% 87.41%      0.03s  0.51%  github.com/prometheus/client_golang/prometheus.validateLabelValues
+     0.03s  0.51% 87.93%      3.33s 56.63%  net/http.(*response).write
+     0.03s  0.51% 88.44%      0.94s 15.99%  runtime.findRunnable
+     0.03s  0.51% 88.95%      0.03s  0.51%  runtime.futex
+     0.03s  0.51% 89.46%      0.03s  0.51%  sync/atomic.(*Int32).Add (inline)
+     0.02s  0.34% 89.80%      3.57s 60.71%  github.com/kubeflow/pipelines/backend/src/apiserver/server.(*runLogResponseWriter).Write
+     0.02s  0.34% 90.14%      0.07s  1.19%  github.com/prometheus/client_golang/prometheus.(*MetricVec).hashLabelValues
+     0.02s  0.34% 90.48%      1.08s 18.37%  internal/poll.(*FD).Read
+     0.02s  0.34% 90.82%      0.06s  1.02%  net/http.(*conn).hijacked
+     0.02s  0.34% 91.16%      1.01s 17.18%  net/http/internal.(*chunkedReader).Read
+     0.02s  0.34% 91.50%      0.03s  0.51%  net/http/internal.(*chunkedReader).beginChunk
+     0.02s  0.34% 91.84%      0.03s  0.51%  runtime.mallocgcTinySC2
+     0.02s  0.34% 92.18%      3.95s 67.18%  syscall.RawSyscall6
+     0.01s  0.17% 92.35%      0.04s  0.68%  bufio.(*Reader).Peek
+     0.01s  0.17% 92.52%      3.24s 55.10%  bufio.(*Writer).Write
+     0.01s  0.17% 92.69%      0.03s  0.51%  fmt.(*pp).doPrintf

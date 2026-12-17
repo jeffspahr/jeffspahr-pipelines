@@ -1,0 +1,50 @@
+profile-multi-0-0 504 []
+profile-multi-0-1 504 []
+profile-multi-1-0 504 []
+profile-multi-1-1 504 []
+profile-standalone-0-0 504 []
+profile-standalone-0-1 504 []
+profile-standalone-1-0 504 []
+profile-standalone-1-1 504 []
+Each series gives direct, API baseline, buffered, fast, both. Live only gives direct, API baseline and both.
+standalone live 1 [50.53, 13.87, 14.57] [52.72, 39.35, 39.64]
+standalone live 10 [326.2, 15.11, 16.48] [354.63, 308.82, 318.14]
+standalone live 100 [2845.15, 14.97, 17.28] [2997.84, 2752.73, 2743.88]
+standalone past 1 [25.75, 10.39, 16.35, 13.69, 8.97] [27.69, 73.97, 74.16, 17.54, 11.58]
+    both vs api p95 change % -84.4 wins 4
+    both vs buffered p95 change % -84.4 wins 4
+    both vs fast p95 change % -34.0 wins 4
+    both vs direct p95 change % -58.2 wins 4
+standalone past 10 [24.68, 13.27, 17.69, 15.06, 13.45] [60.78, 659.0, 627.59, 60.5, 51.14]
+    both vs api p95 change % -92.2 wins 4
+    both vs buffered p95 change % -91.9 wins 4
+    both vs fast p95 change % -15.5 wins 4
+    both vs direct p95 change % -15.9 wins 4
+standalone past 100 [28.7, 12.62, 16.6, 16.05, 13.16] [361.32, 6364.76, 6097.18, 358.2, 297.78]
+    both vs api p95 change % -95.3 wins 4
+    both vs buffered p95 change % -95.1 wins 4
+    both vs fast p95 change % -16.9 wins 4
+    both vs direct p95 change % -17.6 wins 4
+multi live 1 [60.76, 15.71, 16.78] [62.05, 42.46, 42.82]
+multi live 10 [340.69, 17.09, 19.4] [368.38, 338.02, 334.16]
+multi live 100 [2932.17, 18.79, 19.91] [3092.61, 2792.72, 2797.38]
+multi past 1 [23.61, 10.33, 17.72, 15.64, 10.91] [26.54, 89.88, 89.52, 19.54, 13.88]
+    both vs api p95 change % -84.6 wins 4
+    both vs buffered p95 change % -84.5 wins 4
+    both vs fast p95 change % -29.0 wins 4
+    both vs direct p95 change % -47.7 wins 4
+multi past 10 [33.01, 15.46, 23.96, 20.86, 18.61] [81.42, 781.86, 748.39, 70.05, 57.65]
+    both vs api p95 change % -92.6 wins 4
+    both vs buffered p95 change % -92.3 wins 4
+    both vs fast p95 change % -17.7 wins 3
+    both vs direct p95 change % -29.2 wins 4
+multi past 100 [29.79, 18.71, 25.68, 17.15, 15.54] [389.7, 7653.77, 7325.96, 391.68, 328.85]
+    both vs api p95 change % -95.7 wins 4
+    both vs buffered p95 change % -95.5 wins 4
+    both vs fast p95 change % -16.0 wins 4
+    both vs direct p95 change % -15.6 wins 4
+worst 10540.010632000049 over30 0
+Parse-baseline median ms/MiB 60.0761 allocations 45062.0
+Parse-fast median ms/MiB 0.2332 allocations 4100.0
+HTTP-baseline median ms/MiB 2.5493 allocations 586.0
+HTTP-buffered median ms/MiB 0.6319 allocations 109.0

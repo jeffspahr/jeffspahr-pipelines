@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: github.com/kubeflow/pipelines/backend/src/apiserver/archive
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkArchiveParse/baseline-4         	      21	  52259820 ns/op	  20.06 MB/s	 1780750 B/op	   45063 allocs/op
+BenchmarkArchiveParse/baseline-4         	      22	  52809135 ns/op	  19.86 MB/s	 1774084 B/op	   45061 allocs/op
+BenchmarkArchiveParse/baseline-4         	      21	  52990500 ns/op	  19.79 MB/s	 1778398 B/op	   45061 allocs/op
+PASS
+ok  	github.com/kubeflow/pipelines/backend/src/apiserver/archive	3.397s

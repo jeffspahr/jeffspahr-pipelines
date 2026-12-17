@@ -1,0 +1,34 @@
+File: profile.test
+Build ID: 02dbd9764bde712d858328f82bc6f10155216fbd
+Type: cpu
+Time: 2026-12-17 14:37:51 UTC
+Duration: 3.48s, Total samples = 6.96s (199.86%)
+Showing nodes accounting for 6.35s, 91.24% of 6.96s total
+Dropped 167 nodes (cum <= 0.03s)
+Showing top 25 nodes out of 81
+      flat  flat%   sum%        cum   cum%
+     5.73s 82.33% 82.33%      5.73s 82.33%  internal/runtime/syscall/linux.Syscall6
+     0.13s  1.87% 84.20%      0.13s  1.87%  runtime.futex
+     0.11s  1.58% 85.78%      0.11s  1.58%  runtime.memmove
+     0.06s  0.86% 86.64%      3.38s 48.56%  bufio.(*Writer).Write
+     0.03s  0.43% 87.07%      3.21s 46.12%  net.(*conn).Write
+     0.03s  0.43% 87.50%      2.09s 30.03%  net/http.(*body).Read
+     0.02s  0.29% 87.79%      2.13s 30.60%  net/http.(*bodyEOFSignal).Read
+     0.02s  0.29% 88.07%      3.20s 45.98%  net/http.(*chunkWriter).Write
+     0.02s  0.29% 88.36%      0.57s  8.19%  runtime.findRunnable
+     0.02s  0.29% 88.65%      0.44s  6.32%  runtime.netpoll
+     0.02s  0.29% 88.94%      0.05s  0.72%  runtime.scanObject
+     0.02s  0.29% 89.22%      5.34s 76.72%  syscall.RawSyscall6
+     0.02s  0.29% 89.51%      2.27s 32.61%  syscall.Read (inline)
+     0.01s  0.14% 89.66%      3.24s 46.55%  github.com/kubeflow/pipelines/backend/src/apiserver/server.(*runLogResponseWriter).Write
+     0.01s  0.14% 89.80%      0.42s  6.03%  internal/runtime/syscall/linux.EpollWait
+     0.01s  0.14% 89.94%      2.35s 33.76%  net.(*conn).Read
+     0.01s  0.14% 90.09%      2.33s 33.48%  net.(*netFD).Read
+     0.01s  0.14% 90.23%      2.06s 29.60%  net/http.(*body).readLocked
+     0.01s  0.14% 90.37%      3.21s 46.12%  net/http.(*response).Write
+     0.01s  0.14% 90.52%      2.05s 29.45%  net/http/internal.(*chunkedReader).Read
+     0.01s  0.14% 90.66%      0.63s  9.05%  runtime.schedule
+     0.01s  0.14% 90.80%      0.12s  1.72%  runtime.startm
+     0.01s  0.14% 90.95%      0.04s  0.57%  runtime.stealWork
+     0.01s  0.14% 91.09%      0.13s  1.87%  runtime.wakep
+     0.01s  0.14% 91.24%      5.41s 77.73%  syscall.Syscall
