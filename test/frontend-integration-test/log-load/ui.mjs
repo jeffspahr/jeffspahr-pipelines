@@ -33,15 +33,15 @@ const { loadConfigs } = await import('../../../frontend/server/dist/configs.js')
 const { UIServer } = await import('../../../frontend/server/dist/app.js');
 const ui = new UIServer(
   loadConfigs(['node', 'server', tmp + '/static', '0'], {
-    ML_PIPELINE_SERVICE_HOST: '127.0.0.1',
-    ML_PIPELINE_SERVICE_PORT: api,
+    ML_PIPELINE_SERVICE_HOST: api,
+    ML_PIPELINE_SERVICE_PORT: '8888',
     ENABLE_AUTHZ: String(mode === 'multi'),
     DEPLOYMENT: mode === 'multi' ? 'KUBEFLOW' : '',
     ARGO_ARCHIVE_LOGS: 'true',
     STREAM_LOGS_FROM_SERVER_API: String(proxy),
-    MINIO_HOST: '127.0.0.1',
+    MINIO_HOST: proxy ? '127.0.0.1' : storage,
     MINIO_NAMESPACE: '',
-    MINIO_PORT: proxy ? port : storage,
+    MINIO_PORT: proxy ? port : '8333',
     ...(proxy && { MINIO_ACCESS_KEY: '', MINIO_SECRET_KEY: '' }),
   }),
 );

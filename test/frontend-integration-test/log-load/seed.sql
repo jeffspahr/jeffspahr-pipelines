@@ -8,6 +8,10 @@ INSERT INTO log_cases VALUES
   ('run-a', 'logs-a', ''), ('imported-a', 'logs-a', 'original'),
   ('run-b', 'logs-b', ''), ('imported-b', 'logs-b', 'original');
 
+INSERT INTO log_cases
+SELECT CONCAT('fixed-', ns, '-', seq), ns, ''
+FROM (SELECT 'logs-a' ns UNION ALL SELECT 'logs-b') tenants CROSS JOIN seq_1_to_256;
+
 SET @spec = '{
   "pipelineInfo":{"name":"log-load"},
   "root":{"dag":{"tasks":{
@@ -25,12 +29,13 @@ INSERT INTO run_details (
   JobUUID, StateHistory, PipelineContextId, PipelineRunContextId
 )
 SELECT run_id, run_id, 'shared-wf', '', ns, CONCAT('exp-', ns), origin, 'AVAILABLE',
-  'default', '', '', 1, 'Succeeded', 'SUCCEEDED', '{}',
+  'default', '', '', IF(run_id LIKE 'fixed-%', 2 + CAST(SUBSTRING_INDEX(run_id,'-',-1) AS UNSIGNED), 1), 'Succeeded', 'SUCCEEDED', '{}',
   JSON_OBJECT(
     'apiVersion', 'argoproj.io/v1alpha1', 'kind', 'Workflow',
     'metadata', JSON_OBJECT('name', 'shared-wf', 'namespace', ns,
       'creationTimestamp', IF(origin = '', '2026-12-11T12:00:00Z', '2026-12-10T12:00:00Z'))
-  ), @spec, '', '{}', '[]', '', '', '', '[]', 0, 0
+  ), IF(run_id LIKE 'fixed-%' AND CAST(SUBSTRING_INDEX(run_id,'-',-1) AS UNSIGNED) >= 252,
+       JSON_SET(@spec, '$.pipelineInfo.description', REPEAT('x', 16384)), @spec), '', '{}', '[]', '', '', '', '[]', 0, 0
 FROM log_cases;
 
 INSERT INTO tasks (UUID, Namespace, RunUUID, pods, CreatedAtInSec, Fingerprint, Name,
@@ -40,7 +45,7 @@ FROM log_cases;
 
 INSERT INTO tasks (UUID, Namespace, RunUUID, pods, CreatedAtInSec, Fingerprint, Name,
                    DisplayName, State, Type, TypeAttrs, ScopePath, ParentTaskUUID)
-SELECT CONCAT(run_id, '-print'), ns, run_id, '[{"name":"live-pod","type":2}]', 1,
+SELECT CONCAT(run_id, '-print'), ns, run_id, '[{"name":"log-1","type":2},{"name":"log-10","type":2},{"name":"log-100","type":2}]', 1,
   run_id, 'print', 'print', 2, 2, '{}', 'root.print', CONCAT(run_id, '-root')
 FROM log_cases;
 
