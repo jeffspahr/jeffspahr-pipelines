@@ -43,3 +43,36 @@ client-side throttling messages only. Log levels can hide waits. The
 UI RSS and connection samples are end-of-window observations. The short
 intervals are sensitive to outliers and cannot establish sustained
 capacity, resource ceilings, mixed-version readiness or rollout safety.
+
+## Results
+
+**Fail the switch gate.** All 400 logs at the declared 50-viewer staggered
+level matched their expected bytes. Task-list p95 exceeded the 10% budget
+on three of four runners. Small no-log windows contain only 60 observations
+per operation. Repeat on representative deployments before attributing
+the regressions or selecting a lower target.
+
+| Mode | Order | Task p95 baseline to load (ms) | Change | Run-list p95 change |
+| --- | --- | --- | ---: | ---: |
+| Standalone | Increasing | 3.541 to 3.560 | +0.56% | −12.09% |
+| Standalone | Decreasing | 3.375 to 4.515 | +33.76% | +6.62% |
+| Multi-user | Increasing | 7.517 to 10.232 | +36.12% | −7.46% |
+| Multi-user | Decreasing | 4.600 to 6.003 | +30.49% | −2.45% |
+
+Validated reads across two runners per mode and two ten-second cycles per
+profile. The denominator applies separately to each column.
+
+| Viewers | Offered | Standalone staggered | Multi-user staggered | Standalone synchronized | Multi-user synchronized |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 40 | 40 | 40 | 39 | 40 |
+| 50 | 200 | 200 | 200 | 76 | 55 |
+| 100 | 400 | 400 | 400 | 120 | 81 |
+| 250 | 1,000 | 535 | 468 | 175 | 132 |
+
+3,001 of 6,560 load requests succeeded. All 3,559 other requests returned
+HTTP 429 with a two-second retry delay. All 512 recovery probes and 12,800
+background requests succeeded. In five of 32 trials at least one background
+p95 was still 10% or more above baseline during recovery. MariaDB peaked
+at nine connections on each runner and reported zero connection-limit
+refusals. Database snapshots matched, no API restarted and no UI client
+contacted the denying responder. The [raw traces](raw) are gzip-compressed.
