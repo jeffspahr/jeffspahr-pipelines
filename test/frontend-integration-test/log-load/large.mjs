@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
-const [standalone,multi,storage,tmp] = process.argv.slice(2);
+const [standalone,multi,storage,tmp,buffered,fast,both] = process.argv.slice(2);
 const mode = process.env.MODE;
 const api = mode === 'multi' ? multi : standalone;
 const readers = new Map();
@@ -49,8 +49,8 @@ async function measure(reader,source,tenant,size,round,position) {
   return row.ok;
 }
 try {
-  for(const reader of ['direct','api']) {
-    const child = fork(new URL('./ui.mjs',import.meta.url),[api,storage,tmp,mode,reader],{stdio:['ignore',2,2,'ipc']});
+  for(const [reader,address] of Object.entries({direct:api,api,buffered,fast,both})) {
+    const child = fork(new URL('./ui.mjs',import.meta.url),[address,storage,tmp,mode,reader==='direct'?'direct':'api'],{stdio:['ignore',2,2,'ipc']});
     readers.set(reader,{child});
     const [ready]=await once(child,'message',{signal:AbortSignal.timeout(30000)});
     readers.get(reader).url='http://127.0.0.1:'+ready.port;
@@ -62,7 +62,10 @@ try {
     for(let j=0;j<cases.length;j++) {
       const {size,source}=cases[(j+round)%cases.length];
       const tenant=round%2?'b':'a';
-      const order = ['direct','api'];
+      // Rotate first position across paired runs and alternate direction.
+      const paths = source==='live' ? ['direct','api','both'] : ['direct','api','buffered','fast','both'];
+      const offset = (round+j)%paths.length;
+      const order = paths.slice(offset).concat(paths.slice(0,offset));
       if((Math.floor((round-1)/2)+Number(process.env.API_FIRST))%2) order.reverse();
       for(const [position,reader] of order.entries()) {
         if(!await measure(reader,source,tenant,size,round,position)) failures++;

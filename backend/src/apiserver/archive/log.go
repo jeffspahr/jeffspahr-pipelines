@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -271,6 +272,20 @@ func (a *LogArchive) CopyLogFromArchive(logContent []byte, dst io.Writer, opts E
 
 // CopyLogFromArchiveReader copies a task run archived log stream into expected format.
 func (a *LogArchive) CopyLogFromArchiveReader(logReader io.Reader, dst io.Writer, opts ExtractLogOptions) error {
+	// Fork-only: select one of four otherwise identical server builds at startup.
+	variant := os.Getenv("KFP_ARCHIVE_EXPERIMENT")
+	return copyArchive(logReader, dst, opts, variant == "fast" || variant == "both", variant == "buffered" || variant == "both")
+}
+
+// Only skip the parsers if no Docker wrapper, CRI stream marker or
+// Kubernetes timestamp can match. Leave all ambiguous lines unchanged.
+func plainArchiveLine(line []byte) bool {
+	return (len(line) < 11 || line[4] != '-' || line[7] != '-' || line[10] != 'T') &&
+		!bytes.Contains(line, []byte("stdout")) && !bytes.Contains(line, []byte("stderr")) &&
+		!bytes.HasPrefix(bytes.TrimLeft(line, " \t\r\n"), []byte("{"))
+}
+
+func copyArchive(logReader io.Reader, dst io.Writer, opts ExtractLogOptions, fast, buffered bool) error {
 	reader, closeReader, err := decompressLogArchiveReader(logReader)
 	if err != nil {
 		return err
@@ -279,6 +294,12 @@ func (a *LogArchive) CopyLogFromArchiveReader(logReader io.Reader, dst io.Writer
 		defer closeReader()
 	}
 
+	var batch *bufio.Writer
+	first := true
+	if buffered {
+		batch = bufio.NewWriterSize(dst, 32<<10)
+		dst = batch
+	}
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 0, bufio.MaxScanTokenSize), maxArchivedLogLineBytes)
 	for scanner.Scan() {
@@ -295,7 +316,9 @@ func (a *LogArchive) CopyLogFromArchiveReader(logReader io.Reader, dst io.Writer
 			Log       *string   `json:"log"`
 			Timestamp time.Time `json:"timestamp,omitempty"`
 		}
-		if json.Unmarshal(bytes, &entry) == nil && entry.Log != nil {
+		if fast && plainArchiveLine(bytes) {
+			err = writeLogLn(dst, bytes, nil, opts)
+		} else if json.Unmarshal(bytes, &entry) == nil && entry.Log != nil {
 			if opts.LogFormat == LogFormatJSON {
 				err = writeBytesLn(dst, bytes)
 			} else if opts.Timestamps && !entry.Timestamp.IsZero() {
@@ -312,12 +335,21 @@ func (a *LogArchive) CopyLogFromArchiveReader(logReader io.Reader, dst io.Writer
 		} else {
 			err = writeLogLn(dst, bytes, nil, opts)
 		}
+		if first && batch != nil && err == nil {
+			first = false
+			err = batch.Flush()
+		}
 		if err != nil {
 			return util.NewInternalServerError(err, "error in parsing the log lines")
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return util.NewInternalServerError(err, "error in scanning the log lines")
+	}
+	if batch != nil {
+		if err := batch.Flush(); err != nil {
+			return util.NewInternalServerError(err, "error flushing archived log")
+		}
 	}
 
 	return nil

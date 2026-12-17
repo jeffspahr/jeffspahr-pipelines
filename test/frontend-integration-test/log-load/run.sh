@@ -167,7 +167,8 @@ start_api() {
     # Standalone opts into the same partitioned layout multi-user uses by default.
     layout='private-artifacts/{{workflow.namespace}}/{{workflow.name}}/{{workflow.creationTimestamp.Y}}/{{workflow.creationTimestamp.m}}/{{workflow.creationTimestamp.d}}/{{pod.name}}'
   fi
-  local pod="api-$mode-main"
+  local variant=${2:-main}
+  local pod="api-$mode-$variant"
   db_ip=$gateway
   store_ip=$(kubectl get pod archive -o jsonpath='{.status.podIP}')
   kubectl create -f - <<YAML
@@ -180,7 +181,7 @@ spec:
   containers:
   - name: server
     resources:
-      requests: {cpu: 500m, memory: 256Mi}
+      requests: {cpu: 200m, memory: 256Mi}
       limits: {cpu: "2", memory: 1Gi}
     image: "$LOG_API_IMAGE"
     imagePullPolicy: Never
@@ -203,6 +204,7 @@ spec:
     - {name: KFP_LOG_SAR_CLIENT_QPS, value: "$LOG_RATE"}
     - {name: KFP_LOG_POD_CLIENT_BURST, value: "20"}
     - {name: KFP_LOG_SAR_CLIENT_BURST, value: "20"}
+    - {name: KFP_ARCHIVE_EXPERIMENT, value: "$variant"}
     - {name: MULTIUSER, value: "$mode"}
     - {name: KFP_LOG_ARCHIVE_KEY_FORMAT, value: "$layout"}
     - {name: POD_LOG_CONTAINER_NAME, value: main}
@@ -232,8 +234,15 @@ docker exec -i "$database" sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u fixtu
 
 start_api false
 standalone_port=$local_port
+active=false
+if [[ $MODE == multi ]]; then active=true; fi
+variants=()
+for variant in buffered fast both; do
+  start_api "$active" "$variant"
+  variants+=("$local_port")
+done
 # Healthz is local. Require the RPC gateway to serve the seeded list before timing it.
-for address in "$standalone_port" "$multi_port"; do
+for address in "$standalone_port" "$multi_port" "${variants[@]}"; do
   curl -fsS --max-time 6 --retry 10 --retry-delay 1 --retry-all-errors \
     -H 'kubeflow-userid: a@example.test' "http://$address:8888/apis/v2/runs?namespace=logs-a&sort_by=created_at%20asc&page_size=4" \
     -o "$tmp/list"
@@ -251,6 +260,6 @@ CHECKSUM TABLE run_details, tasks EXTENDED;
 SQL
 }
 snapshot > "$out/before.txt"
-node "$suite/large.mjs" "$standalone_port" "$multi_port" "$archive_port" "$tmp" >&3
+node "$suite/large.mjs" "$standalone_port" "$multi_port" "$archive_port" "$tmp" "${variants[@]}" >&3
 snapshot > "$out/after.txt"
 diff -u "$out/before.txt" "$out/after.txt"

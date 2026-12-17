@@ -1,7 +1,7 @@
 name: Log reader qualification
 on:
   push:
-    branches: [codex/large-logs-dec17]
+    branches: [codex/archive-profile-dec17]
 permissions:
   contents: read
 jobs:
@@ -41,6 +41,10 @@ jobs:
           ui=$!
           go version
           go test -mod=readonly ./backend/src/apiserver/resource ./backend/src/apiserver/server -run '^TestLog(LookupQueue|PoolBudget|TenantAndLookupHeadroom|OverloadBeforeScopeLookup)' -count=1 -v
+          go test -mod=readonly ./backend/src/apiserver/archive -count=1
+          for variant in main buffered fast both; do
+            KFP_ARCHIVE_EXPERIMENT="$variant" go test -mod=readonly ./backend/src/apiserver/archive -count=1 -run 'TestCopyLogFromArchive|TestArchive'
+          done
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
           mkdir /tmp/image
@@ -62,6 +66,16 @@ jobs:
           docker run --rm --entrypoint /bin/apiserver "$LOG_API_IMAGE" -help >/tmp/flags.txt 2>&1 || { head -10 /tmp/flags.txt; grep -q config /tmp/flags.txt; }
           nproc
           free -h
+      - name: Isolate parser and HTTP costs
+        run: |
+          set -euo pipefail
+          for spec in archive:Parse:baseline archive:Parse:fast server:HTTP:baseline server:HTTP:buffered; do
+            IFS=: read -r pkg bench variant <<< "$spec"
+            stem="evidence/$bench-$variant"
+            go test -mod=readonly ./backend/src/apiserver/"$pkg" -run '^$' -bench "^BenchmarkArchive$bench\$/^$variant\$" -benchmem -benchtime=1s -count=3 -cpuprofile=/tmp/cpu.prof -o /tmp/profile.test | tee "$stem.txt"
+            grep -q "^BenchmarkArchive$bench/$variant" "$stem.txt"
+            go tool pprof -top -nodecount=25 /tmp/profile.test /tmp/cpu.prof > "$stem.top"
+          done
       - name: Dedicated K3s node with direct Pod routes
         run: |
           set -euo pipefail
@@ -76,11 +90,11 @@ jobs:
             tail -65 /tmp/logs | grep -Eiv 'token|password|secret|credential|certificate|@tcp|kubeconfig' | cut -c1-200
             exit 1
           }
-          test "$(wc -l < evidence/results.jsonl)" = 252
+          test "$(wc -l < evidence/results.jsonl)" = 504
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: large-${{ matrix.mode }}-${{ matrix.replica }}-${{ matrix.order }}
+          name: profile-${{ matrix.mode }}-${{ matrix.replica }}-${{ matrix.order }}
           path: evidence/
           retention-days: 7
       - name: Require clean workload
