@@ -1,6 +1,7 @@
 // Copyright 2026 The Kubeflow Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { writeFileSync } from 'node:fs';
@@ -49,10 +50,14 @@ const server = createServer(ui.app).listen(0, '127.0.0.1');
 await once(server, 'listening');
 process.send({ port: server.address().port });
 process.on('disconnect', () => process.exit());
-process.on('message', () => {
+const measure=process.env.CYCLE_ALLOCATOR ? createRequire(import.meta.url)(process.env.CYCLE_ALLOCATOR) : null;
+process.on('message', command => {
+  if (command==='gc') global.gc();
+  const native=measure?.(command==='trim');
   server.getConnections((err, connections) => {
     process.send({
-      deniedReads,
+      deniedReads, command, native, pid:process.pid,
+      handles:process.getActiveResourcesInfo().length,
       connections,
       ...process.memoryUsage(),
       cpu: process.cpuUsage(),

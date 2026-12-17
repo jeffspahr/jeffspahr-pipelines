@@ -1,7 +1,7 @@
 name: Log reader qualification
 on:
   push:
-    branches: [codex/archive-soak-dec17]
+    branches: [codex/log-auth-cycles-dec17]
 permissions:
   contents: read
 jobs:
@@ -10,17 +10,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ['multi','standalone']
-        replica: ['main','structured']
-        order: ['0','120']
+        mode: ['multi']
+        replica: ['10','25','50','100']
+        order: ['0','1']
+        include:
+          - {mode: 'standalone', replica: '10', order: '0'}
+          - {mode: 'standalone', replica: '10', order: '1'}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
-      API_FIRST: ${{ matrix.replica }}
-      REVERSE: ${{ matrix.order }}
+      API_FIRST: structured
+      REVERSE: '0'
       WAIT_MS: '0'
       LOG_RATE: '10'
-      SAR: '0'
+      SAR: ${{ matrix.replica }}
       MODE: ${{ matrix.mode }}
       SUBMIT: '0'
       LOG_API_IMAGE: kfp-log-qualification:local
@@ -73,6 +76,8 @@ jobs:
           set -euo pipefail
           test "$(nproc)" -ge 4
           suite=test/frontend-integration-test/log-load
+          gcc -shared -fPIC -I"$(dirname "$(command -v node)")/../include/node" "$suite/allocator.c" -o /tmp/allocator.node
+          node -e "console.log(require('/tmp/allocator.node')(false))"
           docker pull rancher/k3s:v1.33.4-k3s1
           docker pull mariadb:11.4
           lscpu -p=cpu,core,socket > evidence/topology.csv

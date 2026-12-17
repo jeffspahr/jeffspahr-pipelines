@@ -1123,6 +1123,7 @@ func (r *ResourceManager) AuthorizeRunLog(ctx context.Context, runID string, adm
 	if !common.IsMultiUserMode() {
 		return "", nil
 	}
+	start := time.Now()
 	ctx = kfpauth.WithRequestedRunID(ctx, runID)
 	user, err := r.authenticate(ctx)
 	if err != nil {
@@ -1134,6 +1135,7 @@ func (r *ResourceManager) AuthorizeRunLog(ctx context.Context, runID string, adm
 	if !admit(user) {
 		return "", ErrLogCapacity
 	}
+	lookup := time.Now()
 	namespace, workflow, err := r.GetRunLogScope(ctx, runID)
 	if err != nil {
 		return "", err
@@ -1141,6 +1143,9 @@ func (r *ResourceManager) AuthorizeRunLog(ctx context.Context, runID string, adm
 	if r.IsEmptyNamespace(namespace) || workflow == "" {
 		return "", util.NewInvalidInputError("A run must have a namespace and workflow name in multi-user mode")
 	}
+	timing := &client.ReviewTiming{}
+	ctx = context.WithValue(ctx, client.ReviewKey{}, timing)
+	review := time.Now()
 	err = r.reviewAccess(ctx, user, &authorizationv1.ResourceAttributes{
 		Group:     common.RbacPipelinesGroup,
 		Version:   common.RbacPipelinesVersion,
@@ -1152,6 +1157,7 @@ func (r *ResourceManager) AuthorizeRunLog(ctx context.Context, runID string, adm
 	if err != nil {
 		return "", err
 	}
+	client.Cycle("review %d %d %d %d %d %d %d %.0f\n", start.UnixMilli(), lookup.Sub(start).Microseconds(), review.Sub(lookup).Microseconds(), time.Since(review).Microseconds(), timing.Wait.Microseconds(), timing.Transport.Microseconds(), timing.Count, timing.Rate)
 	return namespace, nil
 }
 
@@ -1901,7 +1907,7 @@ func (r *ResourceManager) readRunLogFromArchive(ctx context.Context, workflowMan
 
 	requested := time.Now()
 	logReader, err := r.objectStore.GetFileReader(ctx, logPath)
-	fmt.Printf("storeOpen %d %d\n", requested.UnixMilli(), time.Since(requested).Milliseconds())
+	client.Cycle("storeOpen %d %d\n", requested.UnixMilli(), time.Since(requested).Milliseconds())
 	if err != nil {
 		switch gcerrors.Code(err) {
 		case gcerrors.NotFound:
@@ -1916,7 +1922,7 @@ func (r *ResourceManager) readRunLogFromArchive(ctx context.Context, workflowMan
 	opened := time.Now()
 	defer func() {
 		closeErr := logReader.Close()
-		fmt.Printf("fixtureReader %d %d %t %t %t\n", opened.UnixMilli(), time.Now().UnixMilli(), ctx.Err() != nil, err != nil, closeErr != nil)
+		client.Cycle("fixtureReader %d %d %t %t %t\n", opened.UnixMilli(), time.Now().UnixMilli(), ctx.Err() != nil, err != nil, closeErr != nil)
 	}()
 
 	err = r.logArchive.CopyLogFromArchiveReader(logReader, dst, archive.ExtractLogOptions{LogFormat: archive.LogFormatText, Timestamps: false})

@@ -15,6 +15,8 @@
 package client
 
 import (
+	"k8s.io/client-go/util/flowcontrol"
+	"net/http"
 	"os"
 
 	"github.com/kubeflow/pipelines/backend/src/common/util"
@@ -30,6 +32,10 @@ func getKubernetesClientset(clientParams util.ClientParameters) (*kubernetes.Cli
 	restConfig.QPS = float32(clientParams.QPS)
 	restConfig.Burst = clientParams.Burst
 
+	if cycleFile != nil && restConfig.QPS > 0 && restConfig.Burst > 0 && restConfig.RateLimiter == nil {
+		restConfig.RateLimiter = timedBucket{flowcontrol.NewTokenBucketRateLimiter(restConfig.QPS, restConfig.Burst)}
+		restConfig.Wrap(func(rt http.RoundTripper) http.RoundTripper { return timedTransport{rt} })
+	}
 	clientSet, err := kubernetes.NewForConfig(restConfig)
 	if err != nil {
 		return nil, errors.Wrap(err, "Failed to initialize kubernetes client set")

@@ -206,7 +206,7 @@ spec:
     - {name: OBJECTSTORECONFIG_REGION, value: us-east-1}
     - {name: OBJECTSTORECONFIG_SECURE, value: "false"}
     - {name: KFP_LOG_POD_CLIENT_QPS, value: "$LOG_RATE"}
-    - {name: KFP_LOG_SAR_CLIENT_QPS, value: "$LOG_RATE"}
+    - {name: KFP_LOG_SAR_CLIENT_QPS, value: "$SAR"}
     - {name: KFP_LOG_POD_CLIENT_BURST, value: "20"}
     - {name: KFP_LOG_SAR_CLIENT_BURST, value: "20"}
     - {name: SOAK, value: "1"}
@@ -259,7 +259,7 @@ SQL
 snapshot > "$out/before.txt"
 node "$suite/soak.mjs" "$local_port" "$archive_port" "$tmp" >&3 || failed=1
 pod="api-$active-$API_FIRST"
-kubectl logs "$pod" -c server | grep -E '^(memory|fixtureReader|storeOpen) ' > "$out/api.txt"
+kubectl exec "$pod" -c server -- cat /tmp/cycles.txt > "$out/api.txt"
 kubectl logs "$pod" -c relay | grep '^relay ' > "$out/relay.txt"
 kubectl get pod "$pod" -o jsonpath='{.status.containerStatuses[*].restartCount}' > "$out/restarts.txt"
 test "${failed:-0}" = 0

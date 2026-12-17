@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/kubeflow/pipelines/backend/src/apiserver/client"
 	"os"
 	"runtime"
 	"time"
@@ -25,7 +26,7 @@ func init() {
 			if _, err := fmt.Sscan(string(data), &pages, &rss); err != nil {
 				panic(err)
 			}
-			fmt.Printf("memory %d %d %d %d %d %d\n", tick.UnixMilli(), rss*int64(os.Getpagesize()), m.HeapAlloc, m.HeapInuse, m.NumGC, runtime.NumGoroutine())
+			client.Cycle("memory %d %d %d %d %d %d\n", tick.UnixMilli(), rss*int64(os.Getpagesize()), m.HeapAlloc, m.HeapInuse, m.NumGC, runtime.NumGoroutine())
 		}
 	}()
 }
