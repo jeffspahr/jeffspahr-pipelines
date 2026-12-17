@@ -172,6 +172,11 @@ for tenant in a b; do
     key="private-artifacts/logs-$tenant/shared-wf/2026/12/10/$pod/main.log"
     curl -fsS -X PUT --data-binary @"$tmp/archive" "$bucket/$key"
     curl -fsS -X PUT --data-binary @"$tmp/archive" "$bucket/${key/2026\/12\/10/2026\/12\/11}"
+    # Native standalone uses ARCHIVE_CONFIG_LOG_PATH_PREFIX, while imported
+    # and multi-user logs use the configured namespace partition.
+    if [[ $tenant == a ]]; then
+      curl -fsS -X PUT --data-binary @"$tmp/archive" "$bucket/artifacts/shared-wf/$pod/main.log"
+    fi
     kubectl -n "logs-$tenant" wait --for=condition=Ready "pod/$pod" --timeout=120s
   done
 done
@@ -218,6 +223,7 @@ spec:
     - {name: OBJECTSTORECONFIG_REGION, value: us-east-1}
     - {name: OBJECTSTORECONFIG_SECURE, value: "false"}
     - {name: MULTIUSER, value: "$mode"}
+    - {name: ARCHIVE_CONFIG_LOG_PATH_PREFIX, value: artifacts}
     - {name: KFP_LOG_ARCHIVE_KEY_FORMAT, value: "$layout"}
     - {name: POD_LOG_CONTAINER_NAME, value: main}
     - {name: KUBEFLOW_USERID_HEADER, value: kubeflow-userid}

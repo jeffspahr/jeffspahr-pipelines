@@ -16,8 +16,17 @@ let test,
 const api = createServer((req, res) => {
   const path = req.url.split('?')[0];
   if (path.endsWith('/log')) {
-    const hit = { path, user: req.headers['kubeflow-userid'] };
+    const hit = { at: Date.now(), path, user: req.headers['kubeflow-userid'] };
     logs.push(hit);
+    if (
+      test === 'tabs' &&
+      path.includes('limited') &&
+      logs.filter((row) => row.path === path).length === 1
+    ) {
+      res.writeHead(429, { 'Retry-After': '15' });
+      res.end('overloaded');
+      return;
+    }
     if (test === 'stall') {
       res.on('close', () => (hit.closed = true));
       return;
@@ -54,7 +63,7 @@ const api = createServer((req, res) => {
   const run_id = path.split('/')[4],
     namespace = 'logs-a',
     experiment_id = 'test',
-    state = 'SUCCEEDED';
+    state = test === 'tabs' ? 'RUNNING' : 'SUCCEEDED';
   const name = 'print',
     driver = test === 'driver';
   const pipeline_spec = {
@@ -73,7 +82,7 @@ const api = createServer((req, res) => {
     display_name: 'Testing logs',
     state,
     created_at: '2026-12-01T00:00:00Z',
-    finished_at: '2026-12-01T00:10:00Z',
+    finished_at: test === 'tabs' ? undefined : '2026-12-01T00:10:00Z',
     pipeline_spec,
   };
   const tasks = [
@@ -110,6 +119,55 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const evidence = (data) => console.log(JSON.stringify({ mode, phase, ...data }));
 async function check(origin) {
   const root = origin + '/pipeline/';
+  if (process.env.TABS) {
+    test = 'tabs';
+    await Promise.all(
+      ['normal', 'limited', 'offline', 'normal-b'].map(async (name) => {
+        const page = await browser.newPage({
+          extraHTTPHeaders: { 'kubeflow-userid': 'a@example.test' },
+        });
+        page.setDefaultTimeout(15000);
+        await page.goto(root + '#/runs/details/' + name + '?ns=logs-a');
+        await page.getByText('print', { exact: true }).first().click();
+        const first = page.waitForResponse((r) => r.url().includes('/k8s/pod/logs?'));
+        await page.getByText('Logs', { exact: true }).first().click();
+        const response = await first;
+        assert.equal(response.status(), name === 'limited' ? 429 : 200);
+        const hits = () =>
+          logs.filter((h) => h.path === '/apis/v2/runs/' + name + '/nodes/live-pod/log');
+        const next = page.waitForResponse((r) => r.url().includes('/k8s/pod/logs?'), {
+          timeout: 32000,
+        });
+        let reconnect;
+        if (name === 'offline') {
+          await page.context().setOffline(true);
+          await page.waitForTimeout(13500);
+          assert.equal(hits().length, 1);
+          reconnect = Date.now();
+          await page.context().setOffline(false);
+        }
+        const second = await next;
+        assert.equal(second.status(), 200);
+        await page.getByText('live-a-live-pod', { exact: false }).first().waitFor();
+        const rows = hits();
+        assert.equal(rows.length, 2);
+        const interval = rows[1].at - rows[0].at;
+        evidence({
+          test,
+          name,
+          first: response.status(),
+          second: second.status(),
+          interval,
+          reconnectGap: reconnect ? rows[1].at - reconnect : null,
+        });
+        if (name === 'limited') assert.ok(interval >= 15000);
+        if (name === 'offline') assert.ok(rows[1].at - reconnect > 1000);
+        if (name.startsWith('normal')) assert.ok(interval >= 9950 && interval < 15000);
+        await page.close();
+      }),
+    );
+    return;
+  }
   for (test of phase === 'deleted'
     ? ['executor', 'driver']
     : [
@@ -145,7 +203,12 @@ async function check(origin) {
         await page.evaluate(() => (location.hash = '/runs'));
         const failed = await result;
         assert.match(failed.failure().errorText, /ABORTED/);
-        evidence({ test, aborted: failed.failure().errorText });
+        await page.waitForTimeout(2000);
+        evidence({
+          test,
+          aborted: failed.failure().errorText,
+          apiClosedWithinTwoSeconds: !!logs[0].closed,
+        });
       } else {
         const response = await result;
         assert.equal(response.status(), test === 'denied' ? 403 : test === 'failure' ? 503 : 200);
@@ -194,6 +257,11 @@ try {
     try {
       const [ready] = await once(ui, 'message');
       await check('http://127.0.0.1:' + ready.port);
+      const stats = once(ui, 'message');
+      ui.send('sample');
+      const [{ deniedReads }] = await stats;
+      assert.equal(deniedReads, 0);
+      evidence({ deniedReads });
     } finally {
       ui.kill();
     }
