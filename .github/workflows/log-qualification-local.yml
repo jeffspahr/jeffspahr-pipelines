@@ -1,0 +1,53 @@
+name: Log reader qualification
+on:
+  push:
+    branches: [codex/log-revocation-k3s]
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'jeffspahr/jeffspahr-pipelines'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      LOG_RATE: '10'
+      SERVER_CPUS: '2,3'
+      PLACEMENT: api
+      BURST: '0'
+      LOG_API_IMAGE: kfp-log-qualification:local
+      GOPROXY: https://proxy.golang.org|direct
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 20
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Build API
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
+          mkdir /tmp/image
+          mv /tmp/apiserver /tmp/image/
+          cp backend/src/apiserver/config/config.json /tmp/image/
+          docker build -t "$LOG_API_IMAGE" /tmp/image -f- <<'DOCKER'
+          FROM ubuntu:24.04
+          COPY apiserver /usr/bin/apiserver
+          COPY config.json /config/config.json
+          DOCKER
+      - name: Verify real log streams
+        run: |
+          set -euo pipefail
+          mkdir evidence/api
+          test/frontend-integration-test/log-load/run.sh > evidence/results.jsonl 2>/tmp/fixture || {
+            tail -55 /tmp/fixture |grep -Eiv 'token|password|secret|credential|certificate|@tcp|kubeconfig' |cut -c1-240
+            exit 1
+          }
+          cat evidence/results.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: revocation
+          path: evidence/results.jsonl
