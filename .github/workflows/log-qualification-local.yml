@@ -1,0 +1,96 @@
+name: Log reader qualification
+on:
+  push:
+    branches: [codex/log-rollout-dec17]
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'jeffspahr/jeffspahr-pipelines'
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['multi','standalone']
+        replica: ['0']
+        order: ['0']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      API_FIRST: ${{ matrix.replica }}
+      REVERSE: ${{ matrix.order }}
+      WAIT_MS: '0'
+      LOG_RATE: '10'
+      SAR: '0'
+      MODE: ${{ matrix.mode }}
+      SUBMIT: '0'
+      LOG_API_IMAGE: kfp-log-qualification:local
+      GOPROXY: https://proxy.golang.org|direct
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 20
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Build API and UI
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          (npm ci --prefix frontend/server --no-audit && npm --prefix frontend/server run build) &
+          ui=$!
+          go version
+          go test -mod=readonly ./backend/src/apiserver/resource ./backend/src/apiserver/server -run '^TestLog(LookupQueue|PoolBudget|TenantAndLookupHeadroom|OverloadBeforeScopeLookup)' -count=1 -v
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go build -mod=readonly -ldflags='-s -w' -o /tmp/apiserver ./backend/src/apiserver
+          mkdir /tmp/image
+          mv /tmp/apiserver /tmp/image/
+          cp backend/src/apiserver/config/config.json /tmp/image/
+          docker build -t "$LOG_API_IMAGE" /tmp/image -f- <<'DOCKER'
+          FROM ubuntu:24.04
+          COPY apiserver /usr/bin/apiserver
+          COPY config.json /config/config.json
+          DOCKER
+          wait "$ui"
+          docker image inspect "$LOG_API_IMAGE" --format '{{.Id}}'
+          df -h .
+      - name: Validate fixture
+        run: |
+          node --test test/frontend-integration-test/log-load/*.test.mjs
+          kubectl version --client
+          git rev-parse HEAD
+          docker run --rm --entrypoint /bin/apiserver "$LOG_API_IMAGE" -help >/tmp/flags.txt 2>&1 || { head -10 /tmp/flags.txt; grep -q config /tmp/flags.txt; }
+          nproc
+          free -h
+      - name: Dedicated K3s node with direct Pod routes
+        run: |
+          set -euo pipefail
+          test "$(nproc)" -ge 4
+          suite=test/frontend-integration-test/log-load
+          docker pull rancher/k3s:v1.33.4-k3s1
+          docker pull mariadb:11.4
+          lscpu -p=cpu,core,socket > evidence/topology.csv
+          mkdir -p /tmp/ui/static
+          cp -R frontend/server/{dist,node_modules,package.json} /tmp/ui/
+          cp frontend/index.html /tmp/ui/static/
+          docker build -t kfp-log-ui:local /tmp/ui -f- <<'DOCKER'
+          FROM node:26-bookworm-slim
+          WORKDIR /app
+          COPY . .
+          USER node
+          CMD ["node","dist/server.js","static","3000"]
+          DOCKER
+          export SERVER_CPUS=2,3 BURST=0 PLACEMENT=roll
+          mkdir evidence/roll
+          "$suite/run.sh" >evidence/results.jsonl 2>/tmp/logs || {
+            tail -50 /tmp/logs | grep -Eiv 'token|password|secret|credential|certificate|@tcp|kubeconfig' | cut -c1-210
+            exit 1
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: readers-${{ matrix.mode }}-${{ matrix.replica }}-${{ matrix.order }}
+          path: evidence/
+          retention-days: 7
+      - name: Require clean workload
+        run: test ! -e evidence/unqualified
