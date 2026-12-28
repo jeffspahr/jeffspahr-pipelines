@@ -115,9 +115,17 @@ bypass transfer authorization. Native-storage installations also require the
 corresponding artifact permissions. Users never provide database credentials.
 
 Archives are limited to 256 MiB of metadata. Use smaller completed-history time ranges
-for larger histories; retain the same name prefix across batches. One transfer at
-a time runs per API-server process; a busy server asks the client to retry. Native
-archives also have limits of 1,000 completed runs, 20,000 history rows, and
+for larger histories; retain the same name prefix across batches. Each API-server
+process buffers one archive at a time. Exports reserve the archive slot after
+reading the export options and hold it through the archive download. Imports
+reserve it while reading and processing the archive and release it before
+sending the summary. If the slot is busy, retry later.
+
+The default API-server listener has no request body read deadline. A stalled
+upload can keep the archive slot occupied. HTTP 408 applies only when a
+configured read deadline expires while the server reads the request body.
+
+Native archives also have limits of 1,000 completed runs, 20,000 history rows, and
 10,000 catalog/schedule objects. Narrow time ranges for history limits; the
 complete catalog must fit in one archive.
 
