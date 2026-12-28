@@ -88,6 +88,12 @@ func TestDAGTaskDependencies(t *testing.T) {
 
 	dag.Tasks["consumer"].DependentTasks = []string{"missing"}
 	require.ErrorContains(t, addImplicitDependencies(dag), "unknown producer task")
+
+	// Exit hooks must also name an existing producer.
+	dag.Tasks["consumer"].TriggerPolicy = &pipelinespec.PipelineTaskSpec_TriggerPolicy{
+		Strategy: pipelinespec.PipelineTaskSpec_TriggerPolicy_ALL_UPSTREAM_TASKS_COMPLETED,
+	}
+	require.ErrorContains(t, addImplicitDependencies(dag), "unknown producer task")
 }
 
 func TestDagDriverTask_WithTaskName(t *testing.T) {

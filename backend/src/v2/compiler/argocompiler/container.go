@@ -700,9 +700,29 @@ type metadataCall struct {
 	arguments []wfapi.Parameter
 }
 
-// Keep a single call on the generic wrapper. On reuse, bind literal pod
-// metadata once in the wrapper, leaving references in their original DAG
-// scope. The underlying container template is still shared by metadata shape.
+// Only literal text and immutable workflow identifiers are independent of
+// the calling DAG. Leave expressions and unrecognized tags at the call site.
+func canSharePodMetadata(value string) bool {
+	for {
+		_, tail, found := strings.Cut(value, "{{")
+		if !found {
+			return true
+		}
+		tag, rest, closed := strings.Cut(tail, "}}")
+		if !closed {
+			return false
+		}
+		switch strings.TrimSpace(tag) {
+		case "workflow.name", "workflow.namespace", "workflow.uid":
+			value = rest
+		default:
+			return false
+		}
+	}
+}
+
+// Keep the first call on the generic wrapper. On reuse, bind shared metadata
+// once in the wrapper and preserve the DAG scope of caller-specific arguments.
 func (c *workflowCompiler) bindPodMetadata(template string, metadata *kubernetesplatform.PodMetadata) metadataCall {
 	if len(metadata.GetAnnotations())+len(metadata.GetLabels()) == 0 {
 		return metadataCall{template: template}
@@ -725,7 +745,7 @@ func (c *workflowCompiler) bindPodMetadata(template string, metadata *kubernetes
 	literals := make(map[string]*wfapi.AnyString)
 	var arguments []wfapi.Parameter
 	for _, p := range call.arguments {
-		if strings.Contains(p.Value.String(), "{{") {
+		if !canSharePodMetadata(p.Value.String()) {
 			arguments = append(arguments, p)
 		} else {
 			literals[p.Name] = p.Value

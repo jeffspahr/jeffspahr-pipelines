@@ -333,10 +333,28 @@ func TestContainerDriverTemplate_OmitsPipelineJobTimeArgs(t *testing.T) {
 	assert.NotContains(t, args, "pipeline_job_schedule_time_epoch_seconds")
 }
 
+func TestCanSharePodMetadata(t *testing.T) {
+	require.True(t, canSharePodMetadata("{{workflow.namespace}}/{{workflow.name}}"))
+	for _, value := range []string{
+		"{{workflow.name}}/{{inputs.parameters.attempt}}", "{{workflow.uid",
+		"{{=workflow.name}}", "{{workflow.outputs.parameters.result}}", "{{tasks.worker.id}}",
+	} {
+		require.False(t, canSharePodMetadata(value), value)
+	}
+}
+
 func TestCompileReusesPodMetadata(t *testing.T) {
-	job, platform := sharedExecutorJob(t)
 	// Repeating this annotation on every call would add over 4 MiB to the workflow.
-	description := strings.Repeat("x", 128<<10)
+	testCompileReusesPodMetadata(t, strings.Repeat("x", 128<<10))
+}
+
+func TestCompileReusesWorkflowMetadata(t *testing.T) {
+	testCompileReusesPodMetadata(t, "{{workflow.name}}/"+strings.Repeat("x", 64<<10)+"/{{workflow.uid}}")
+}
+
+func testCompileReusesPodMetadata(t *testing.T, description string) {
+	t.Helper()
+	job, platform := sharedExecutorJob(t)
 	config, err := structpb.NewStruct(map[string]any{
 		"podMetadata": map[string]any{
 			"annotations": map[string]any{"description": description},
