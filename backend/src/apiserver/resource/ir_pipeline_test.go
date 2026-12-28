@@ -190,3 +190,26 @@ root:
 		require.Equal(t, "echo-498.Succeeded", root.DAG.Tasks[998].Depends)
 	}
 }
+
+func TestCreateRunInvalidDisplayName(t *testing.T) {
+	clients, manager, experiment := initWithExperiment(t)
+	defer clients.Close()
+	_, err := manager.CreateRun(context.Background(), &model.Run{
+		DisplayName: "{{workflow.name}}", ExperimentId: experiment.UUID,
+		PipelineSpec: model.PipelineSpec{PipelineSpecManifest: model.LargeText(v2SpecHelloWorld)},
+	})
+	require.ErrorContains(t, err, "run display name must be literal")
+	require.True(t, util.IsUserErrorCodeMatch(err, codes.InvalidArgument))
+	require.Zero(t, clients.ExecClientFake.GetWorkflowCount())
+}
+
+func TestCreateRunValidationStatus(t *testing.T) {
+	wf := util.NewWorkflow(&workflowapi.Workflow{Spec: workflowapi.WorkflowSpec{
+		TemplateDefaults: &workflowapi.Template{DAG: &workflowapi.DAGTemplate{
+			Tasks: []workflowapi.DAGTask{{Name: "remote", TemplateRef: &workflowapi.TemplateRef{Name: "external"}}},
+		}},
+	}})
+	err := validateRunWorkflow(wf)
+	require.ErrorContains(t, err, "external workflow template references")
+	require.True(t, util.IsUserErrorCodeMatch(err, codes.InvalidArgument))
+}

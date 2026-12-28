@@ -750,6 +750,17 @@ func (r *ResourceManager) GetPipelineLatestTemplate(pipelineID string) ([]byte, 
 	return r.getPipelineLatestTemplate(context.Background(), pipelineID)
 }
 
+func validateRunWorkflow(executionSpec util.ExecutionSpec) error {
+	err := executionSpec.Validate(false, false)
+	if err != nil {
+		if util.IsUserErrorCodeMatch(err, codes.InvalidArgument) {
+			return util.Wrapf(err, "Failed to validate workflow for (%+v)", executionSpec.ExecutionName())
+		}
+		return util.NewInternalServerError(err, "Failed to validate workflow for (%+v)", executionSpec.ExecutionName())
+	}
+	return nil
+}
+
 // Creates a run and schedule a workflow CR.
 // Manifest's namespace gets overwritten with the run.Namespace.
 // Creating a run from recurring run prioritizes recurring run's pipeline spec over the run's one.
@@ -868,12 +879,8 @@ func (r *ResourceManager) CreateRun(ctx context.Context, run *model.Run) (*model
 	if err != nil {
 		return nil, util.Wrap(err, "Failed to generate the ExecutionSpec")
 	}
-	err = executionSpec.Validate(false, false)
-	if err != nil {
-		if util.IsUserErrorCodeMatch(err, codes.InvalidArgument) {
-			return nil, util.Wrapf(err, "Failed to validate workflow for (%+v)", executionSpec.ExecutionName())
-		}
-		return nil, util.NewInternalServerError(err, "Failed to validate workflow for (%+v)", executionSpec.ExecutionName())
+	if err := validateRunWorkflow(executionSpec); err != nil {
+		return nil, err
 	}
 	// Create argo workflow CR resource
 	k8sNamespace := run.Namespace
