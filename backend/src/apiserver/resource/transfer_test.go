@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/kubeflow/pipelines/backend/src/apiserver/config/proxy"
@@ -24,6 +25,7 @@ import (
 	swfclient "github.com/kubeflow/pipelines/backend/src/crd/pkg/client/clientset/versioned/typed/scheduledworkflow/v1beta1"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
 	"gorm.io/gorm/clause"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -528,6 +530,33 @@ func TestTransferScheduleUsesOnlyArchivedSpec(t *testing.T) {
 			require.Equal(t, job.PipelineVersionId, swf.Spec.PipelineVersionId)
 		})
 	}
+}
+
+func TestTransferEncodingError(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	expired, stop := context.WithDeadline(t.Context(), time.Time{})
+	defer stop()
+
+	for _, tc := range []struct {
+		ctx  context.Context
+		want codes.Code
+	}{{canceled, codes.Canceled}, {expired, codes.DeadlineExceeded}} {
+		t.Run(tc.want.String(), func(t *testing.T) {
+			archive, err := history.PrepareNamespaceArchive(tc.ctx, &history.NamespaceBundle{})
+			require.Nil(t, archive)
+			require.ErrorIs(t, err, tc.ctx.Err())
+			got := transferEncodingError(tc.ctx, err)
+			require.ErrorIs(t, got, tc.ctx.Err())
+			require.True(t, util.IsUserErrorCodeMatch(got, tc.want), "unexpected encoding error: %v", got)
+		})
+	}
+
+	// A concurrent cancellation must not hide an unrelated encoding failure.
+	bad := fmt.Errorf("encoding failed")
+	got := transferEncodingError(canceled, bad)
+	require.ErrorIs(t, got, bad)
+	require.True(t, util.IsUserErrorCodeMatch(got, codes.Internal))
 }
 
 func TestTransferCatalogStopsWhenCanceled(t *testing.T) {

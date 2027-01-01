@@ -55,6 +55,36 @@ func transferRequest(path, body string) *http.Request {
 	r.Header.Set("Content-Type", "application/json")
 	return r
 }
+
+func TestTransferDownloadInterruptedBeforeHeaders(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	expired, stop := context.WithDeadline(t.Context(), time.Time{})
+	defer stop()
+	for _, tc := range []struct {
+		ctx  context.Context
+		want int
+	}{{canceled, 499}, {expired, http.StatusGatewayTimeout}} {
+		t.Run(tc.ctx.Err().Error(), func(t *testing.T) {
+			s := NewTransferServer(fakeTransferService{
+				export: func(ctx context.Context, _ string, _ transfer.ExportOptions) ([]byte, error) {
+					return []byte("{}"), util.ContextError(ctx)
+				},
+			})
+			w := httptest.NewRecorder()
+			s.Export(w, transferRequest("/export?namespace=team", "{}").WithContext(tc.ctx))
+			require.Equal(t, tc.want, w.Code)
+			require.Empty(t, w.Header().Get("Content-Disposition"))
+			require.Empty(t, w.Header().Get("Content-Length"))
+			require.Contains(t, w.Body.String(), tc.ctx.Err().Error())
+
+			w = httptest.NewRecorder()
+			s.Export(w, transferRequest("/export?namespace=other", "{}"))
+			require.Equal(t, http.StatusOK, w.Code, "the next namespace must be able to export")
+		})
+	}
+}
+
 func TestTransferDownloadPreservesArchiveAndIdentity(t *testing.T) {
 	archive := []byte(`{"large_id":9007199254740993}`)
 	service := fakeTransferService{

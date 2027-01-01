@@ -29,6 +29,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/golang/glog"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/kubeflow/pipelines/backend/src/apiserver/transfer"
 	"github.com/kubeflow/pipelines/backend/src/common/util"
 	"google.golang.org/grpc/codes"
@@ -307,6 +308,9 @@ func transferServiceError(w http.ResponseWriter, err error) {
 	if errors.As(err, &userError) {
 		code := http.StatusInternalServerError
 		switch userError.ExternalStatusCode() {
+		case codes.Canceled, codes.DeadlineExceeded:
+			writeTransferError(w, runtime.HTTPStatusFromCode(userError.ExternalStatusCode()), userError.ExternalMessage())
+			return
 		case codes.InvalidArgument:
 			code = http.StatusBadRequest
 		case codes.AlreadyExists, codes.Aborted, codes.FailedPrecondition:

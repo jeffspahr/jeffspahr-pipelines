@@ -62,7 +62,7 @@ func (r *ResourceManager) ExportTransfer(ctx context.Context, namespace string, 
 	var data bytes.Buffer
 	data.Grow(int(archive.Size()))
 	if _, err := archive.WriteTo(&data); err != nil {
-		return nil, util.NewInternalServerError(err, "Cannot encode the transfer archive")
+		return nil, transferEncodingError(ctx, err)
 	}
 	return data.Bytes(), nil
 }
@@ -88,12 +88,19 @@ func (r *ResourceManager) PrepareTransferExport(ctx context.Context, namespace s
 	history.SortTransfer(b)
 	archive, err := history.PrepareNamespaceArchive(ctx, b)
 	if err != nil {
-		return nil, util.NewInternalServerError(err, "Cannot encode the transfer archive")
+		return nil, transferEncodingError(ctx, err)
 	}
 	if archive.Size() > transfer.MaxArchiveBytes {
 		return nil, util.NewInvalidInputError("Archive exceeds 256 MiB; narrow the completion time window")
 	}
 	return archive, nil
+}
+
+func transferEncodingError(ctx context.Context, err error) error {
+	if cause := ctx.Err(); cause != nil && errors.Is(err, cause) {
+		return util.ContextError(ctx)
+	}
+	return util.NewInternalServerError(err, "Cannot encode the transfer archive")
 }
 
 func (r *ResourceManager) exportTransferCatalog(ctx context.Context, namespace string, budget *transfer.ExportBudget) ([]model.Pipeline, []model.PipelineVersion, error) {

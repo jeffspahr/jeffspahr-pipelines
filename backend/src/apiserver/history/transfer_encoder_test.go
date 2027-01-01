@@ -9,12 +9,36 @@ import (
 	"encoding/json"
 	"io"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/kubeflow/pipelines/backend/src/apiserver/model"
 	"github.com/stretchr/testify/require"
 )
+
+// The streaming encoder spells out these fields. A new field with omitempty
+// could be absent from every fixture in TestNamespaceArchiveEncoding.
+func TestNamespaceArchiveFields(t *testing.T) {
+	check := func(typ reflect.Type, want ...string) {
+		t.Helper()
+		var got []string
+		for _, field := range reflect.VisibleFields(typ) {
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if !field.IsExported() || name == "-" || (field.Anonymous && name == "") {
+				continue
+			}
+			if name == "" {
+				name = field.Name
+			}
+			got = append(got, name)
+		}
+		require.Equal(t, want, got, "check the streaming encoder for %s", typ)
+	}
+	check(reflect.TypeFor[NamespaceBundle](), "Format", "Source", "Schema", "Experiments",
+		"Pipelines", "Versions", "PipelineTags", "VersionTags", "Entries", "namespace", "runtime_namespace", "schedules")
+	check(reflect.TypeFor[Entry](), "Run", "Tasks", "Artifacts", "Links", "Metrics")
+}
 
 func TestNamespaceArchiveEncoding(t *testing.T) {
 	fixture := namespaceFixture(t, database(t))
@@ -121,6 +145,53 @@ func TestNamespaceArchiveRejectsEncodingErrorBeforeDownload(t *testing.T) {
 	require.Nil(t, archive)
 	_, err = transferDigest(t.Context(), "", &b.Entries[0])
 	require.Error(t, err)
+}
+
+// Isolate the cost of measuring Content-Length from writing the same snapshot.
+func BenchmarkNamespaceArchiveEncoding(b *testing.B) {
+	bundle := historyWithTasks(256)
+	archive, err := PrepareNamespaceArchive(b.Context(), bundle)
+	require.NoError(b, err)
+	b.Run("whole-archive", func(b *testing.B) {
+		b.SetBytes(archive.Size())
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := json.Marshal(bundle); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("measure", func(b *testing.B) {
+		b.SetBytes(archive.Size())
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := PrepareNamespaceArchive(b.Context(), bundle); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("write", func(b *testing.B) {
+		b.SetBytes(archive.Size())
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := archive.WriteTo(io.Discard); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("measure-and-write", func(b *testing.B) {
+		b.SetBytes(archive.Size())
+		b.ReportAllocs()
+		for b.Loop() {
+			a, err := PrepareNamespaceArchive(b.Context(), bundle)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if _, err := a.WriteTo(io.Discard); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }
 
 func BenchmarkTransferReceipt(b *testing.B) {
