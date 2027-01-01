@@ -76,16 +76,19 @@ Changelog
   the profile's `mlpipeline-minio-artifact` Secret is active, it removes
   all other keys for that user, including manually created keys. This
   retires credentials left behind when a namespace is recreated under
-  the same name. Cleanup also applies to existing profiles.
+  the same name. Cleanup also applies to existing profiles. Custom
+  storage endpoints are excluded.
 
-  If you delete that Secret to rotate the key, also restart the profile's
-  artifact proxy when it is enabled. The proxy reads the key only at startup:
+  **Check for an existing profile named `kubeflow-admin` before upgrading.**
+  Its artifact Secret may grant administrator access to bundled SeaweedFS.
+  The controller reserves this name and leaves existing administrator keys
+  untouched. [Migrate the profile and revoke its key](manifests/kustomize/README.md#retire-a-legacy-kubeflow-admin-profile)
+  without removing the installation's bootstrap key.
+
+  For other profiles, if you delete the Secret to rotate the key, also
+  restart the profile's artifact proxy when it is enabled. The proxy reads
+  the key only at startup. Run
   `kubectl rollout restart deployment/ml-pipeline-ui-artifact -n <profile>`.
-
-  Choose a profile name other than `kubeflow-admin`, which is reserved
-  for the bundled storage administrator. The controller leaves existing
-  administrator keys alone. Custom storage endpoints are excluded from
-  key cleanup.
 
 - **Artifact compatibility reset (3.0 development):** matching native Artifact
   records permit existing custom roots without a mandatory namespace prefix.

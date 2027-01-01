@@ -6,6 +6,31 @@ For an upgrade from KFP 2.18.0 to the native metadata schema, follow the
 Kubeflow Pipelines can be installed standalone and as part of the [community distribution](https://github.com/kubeflow/community-distribution).
 [Installation Options for Kubeflow Pipelines](https://www.kubeflow.org/docs/components/pipelines/operator-guides/installation/).
 
+## Retire a legacy kubeflow-admin profile
+
+This applies to multi-user installations with bundled SeaweedFS. SeaweedFS
+reserves `kubeflow-admin` for its administrator. An older profile with that
+name may have an administrator key in its `mlpipeline-minio-artifact` Secret.
+The upgraded controller preserves an existing Secret and skips key cleanup
+for this identity. It will not issue a replacement key for that profile.
+
+1. Check for a `kubeflow-admin` namespace with
+   `kubectl get namespace kubeflow-admin`. If it hosts a Pipelines profile,
+   restrict access while you migrate. Avoid printing or copying Secret
+   values into logs or tickets.
+2. Create a profile with a different name. Move the workloads and artifacts
+   they need, then verify artifact reads and writes with the new profile's
+   own credentials. Stop workloads that still use the old profile.
+3. Have the storage administrator identify the old profile's access key by
+   ID and confirm it is distinct from the installation's bootstrap key.
+   Revoke only the profile's key in SeaweedFS. If the keys coincide or their
+   ownership is unclear, coordinate administrator key rotation and verify
+   the installation can use the replacement before retiring the old key.
+4. Verify that the old key is inactive and the new profile still works.
+   Preserve any remaining namespace resources before removing the old
+   profile. Deleting the profile or its Secret alone does not revoke
+   the key in SeaweedFS.
+
 ## Multi-user profile-controller ingress
 
 KFP's multi-user manifests include a component-scoped NetworkPolicy for the
